@@ -52,6 +52,24 @@ export function resolveVerificationBadge(document) {
   return VERIFICATION_BADGES.processing;
 }
 
+const AUTHENTICITY_BADGES = {
+  consistent: {
+    label: 'QR / signature consistent',
+    icon: CheckCircle2,
+    className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  },
+  mismatch: {
+    label: 'QR / signature does not match',
+    icon: XCircle,
+    className: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+  },
+  not_verified: {
+    label: 'No authenticity signal',
+    icon: ShieldAlert,
+    className: 'border-border bg-secondary/50 text-muted-foreground',
+  },
+};
+
 const formatFieldValue = (field, value) => {
   if (value === null || value === undefined || value === '') return '—';
   if (field === 'annual_income' && !Number.isNaN(Number(value))) {
@@ -75,6 +93,8 @@ const DocumentVerificationPanel = ({ document }) => {
     : (result?.mismatches || []);
 
   const warnings = result?.warnings || [];
+  const authenticity = result?.authenticity?.signal ? result.authenticity : null;
+  const authenticityBadge = authenticity ? AUTHENTICITY_BADGES[authenticity.signal] : null;
 
   const rawConfidence = document.ocr_confidence !== null && document.ocr_confidence !== undefined
     ? Number(document.ocr_confidence)
@@ -151,6 +171,29 @@ const DocumentVerificationPanel = ({ document }) => {
               )}
             </p>
           ))}
+        </div>
+      )}
+
+      {authenticityBadge && (
+        <div className="mt-3 rounded-lg border border-border/40 bg-background/40 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h6 className="text-xs font-semibold text-foreground">Authenticity check</h6>
+            <span className={cn(
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
+              authenticityBadge.className,
+            )}>
+              <authenticityBadge.icon className="h-3.5 w-3.5" />
+              {authenticityBadge.label}
+            </span>
+          </div>
+          {(authenticity.details || []).length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {authenticity.details.map((detail, index) => (
+                <li key={index} className="text-[11px] text-muted-foreground">{detail}</li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-[10px] text-muted-foreground">A preliminary signal only. It is not government verification.</p>
         </div>
       )}
 

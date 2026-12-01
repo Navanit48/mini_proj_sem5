@@ -12,6 +12,10 @@ AidFlow AI helps people discover Indian government welfare schemes, check their 
 - PDF/JPEG upload, document listing, and deletion through Supabase Storage.
 - Local OCR and AI Preliminary Verification with extracted fields, profile comparisons, confidence, warnings, and mismatch review.
 - Pre-filled AidFlow application packages with IDs, saved snapshots, and an in-app preparation timeline.
+- Per-scheme required documents with a gap analysis (missing, processing, needs review, expired, ready).
+- Authenticity signals: a QR code on a document is compared with its printed name and date of birth, and signed PDFs are checked for tampering. These are preliminary signals, not government verification.
+- Status tracking after submission: submitted (with acknowledgement number), under review, query raised, approved, rejected. The user can record a status, or n8n can read the department's email and record it.
+- Eligibility rules for all 12 seeded schemes, each criterion shown with a pass or fail reason.
 - Personal analytics based on saved eligibility, document, and checklist data.
 - Deterministic assistant with scheme explanations, saved conversation history, and profile-aware answers.
 
@@ -25,7 +29,11 @@ backend/
     services/      Eligibility, checklist, document verification, applications, and assistant logic
     utils/         Supabase, storage, and provider clients
     dependencies.py Authentication and shared dependencies
-  tests/           Python unittest coverage
+  tests/           pytest suite (in-memory fake Supabase for service tests)
+n8n/
+  workflows/       Importable n8n workflows (reminders, status ingestion, nudges)
+docs/
+  screenshots/     Review screenshots
 frontend/
   src/
     components/    Shared UI and feature components
@@ -45,7 +53,9 @@ The frontend calls FastAPI under `/api/v1`. The backend verifies Supabase Auth t
 - React 19, Vite, Tailwind CSS, React Router, Axios, Framer Motion, Recharts, and Lucide.
 - Python, FastAPI, Pydantic, and the Supabase Python client.
 - Supabase Auth, PostgreSQL, Row Level Security, and Storage.
-- PaddleOCR runs locally for document text extraction. Structured field parsing and profile comparisons are deterministic; document content is not sent to an external AI provider. Groq remains optional for existing checklist generation.
+- PaddleOCR runs locally for document text extraction. Profile comparisons and every eligibility or verification decision are deterministic rules.
+- Groq is optional. When `GROQ_API_KEY` is set, the OCR text of an uploaded document (Aadhaar numbers already masked to the last 4 digits) is sent to Groq to pull out structured fields, and Groq also drafts checklists and assistant answers. Without the key, a local regex extractor is used and nothing leaves the backend.
+- n8n (in `docker-compose.yml`) runs the reminder, status-ingestion and nudge workflows in `n8n/workflows/`. See `n8n/README.md`.
 
 ## Local setup
 
@@ -97,7 +107,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. API documentation is at `http://127.0.0.1:8000/api/docs`. Run frontend build with `cd frontend && npm run build`; run backend tests with `cd backend && python -m unittest discover -s tests -v`.
+Open `http://localhost:5173`. API documentation is at `http://127.0.0.1:8000/api/docs`. Run frontend build with `cd frontend && npm run build`; run backend tests with `cd backend && python -m pytest`. CI runs both on every push (`.github/workflows/ci.yml`).
 
 ## Screenshots
 
@@ -113,11 +123,12 @@ Add review screenshots under `docs/screenshots/`:
 
 ## Known limitations and future work
 
-- Eligibility rules cover only a subset of seeded schemes; check scheme records and rule coverage before relying on an outcome.
+- Rules cover all 12 seeded schemes, but only on fields the profile holds. Conditions such as CGPA, citizenship or land-record details are not checked; read each scheme's eligibility summary.
 - Assistant responses are deterministic and limited to information stored in AidFlow. They are guidance, not official decisions.
 - OCR and field comparisons are preliminary checks. OCR can misread low-quality or unsupported-language documents; users must review extracted values.
-- Application packages are saved in AidFlow only. “Ready for Government Submission” means the package is prepared for the user to submit through the official channel; AidFlow has no government API and does not track actual government review, approval, or rejection.
-- Scheme records do not currently define per-scheme document requirements, so users select which uploaded files to include and AidFlow does not claim that a document set is complete.
+- AidFlow has no government API and never submits anything. “Ready for Government Submission” means the package is prepared for the user to submit through the official channel. Later statuses (submitted, under review, query, approved, rejected) are recorded by the user or read from the department's email by n8n; AidFlow never decides them.
+- The required-document lists in `scheme_required_documents` are illustrative defaults for the five document types AidFlow can read. Confirm them against each scheme's official guidelines.
+- QR checks use OpenCV, which may miss a QR code in a blurry photo. A Secure QR's UIDAI signature is not verified (needs UIDAI's certificate), and DigiLocker / API Setu source-of-truth checks are not implemented.
 - Automated API coverage is limited, and no frontend end-to-end suite is configured.
 - Older bootstrap migrations contain overlapping idempotent table definitions. Preserve applied migration history and use the ordered SQL files for new installations.
 - Future work: expand validated scheme rules and supported document parsers, add browser-level tests, and integrate official government submission/status APIs when available.

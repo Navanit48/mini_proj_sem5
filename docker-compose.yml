@@ -43,8 +43,16 @@ services:
       - NODE_ENV=production
       - WEBHOOK_URL=http://localhost:5678/
       - GENERIC_TIMEZONE=Asia/Kolkata
+      # The workflows in n8n/workflows read these with $env.
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - AIDFLOW_API_URL=http://backend:8000/api/v1
+      - N8N_WEBHOOK_SECRET=${N8N_WEBHOOK_SECRET}
+      - AIDFLOW_FROM_EMAIL=${AIDFLOW_FROM_EMAIL:-aidflow@localhost}
     volumes:
       - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+    depends_on:
+      - backend
 
 volumes:
   n8n_data:

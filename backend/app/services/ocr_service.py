@@ -251,6 +251,32 @@ def _sanitize_raw_text(raw_text: str, doc_type: str) -> str:
     return raw_text
 
 
+def _run_authenticity_check(
+    supabase,
+    document_id: str,
+    file_bytes: bytes,
+    file_type: str,
+    doc_type: str,
+    extracted_fields: dict[str, Any],
+) -> dict[str, Any]:
+    """Best-effort Level-2 check. Never fails the OCR pipeline."""
+    try:
+        from app.services.authenticity import check_authenticity
+
+        authenticity = check_authenticity(file_bytes, file_type, doc_type, extracted_fields)
+    except Exception as exc:
+        logger.warning("Authenticity check skipped for document_id=%s (%s)", document_id, type(exc).__name__)
+        return {}
+    try:
+        supabase.table("ocr_results").update({"authenticity": authenticity}).eq(
+            "document_id", document_id
+        ).execute()
+    except Exception as exc:
+        # Column is added by the 20261129 migration; older databases keep working without it.
+        logger.warning("Could not save authenticity for document_id=%s (%s)", document_id, type(exc).__name__)
+    return authenticity
+
+
 def process_document_ocr(
     document_id: str,
     user_id: str,
@@ -306,7 +332,11 @@ def process_document_ocr(
             },
         )
 
-        if verification["verification_status"] == "verified":
+        authenticity = _run_authenticity_check(
+            supabase, document_id, file_bytes, file_type, declared_type, extracted_fields
+        )
+
+        if verification["verification_status"] == "verified" and authenticity.get("signal") != "mismatch":
             try:
                 mark_matching_checklist_tasks_complete(supabase, user_id, declared_type)
             except Exception:

@@ -1,22 +1,18 @@
 import { Check, Circle, Clock3 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { STATUS_LABELS } from '../../lib/applicationStatus';
 
-const statusLabels = {
-  submitted: 'Submitted to AidFlow',
-  under_review: 'Under Review',
-  ai_document_verification: 'AI Preliminary Verification',
-  ready_for_government_submission: 'Ready for Government Submission',
-};
+const SOURCE_LABELS = { user: 'recorded by you', n8n: 'read from an email by n8n' };
 
 const formatDate = (date) => date
   ? new Date(date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
   : 'Pending';
 
 const ApplicationTimeline = ({ events = [], externalStages = [] }) => {
-  const completed = events.map((event) => ({
-    key: event.status,
-    title: statusLabels[event.status] || event.status,
-    description: event.description,
+  const completed = events.map((event, index) => ({
+    key: `${event.status}-${index}`,
+    title: STATUS_LABELS[event.status] || event.status,
+    description: SOURCE_LABELS[event.source] ? `${event.description} (${SOURCE_LABELS[event.source]})` : event.description,
     occurredAt: event.occurred_at,
     progress: event.progress,
     done: true,

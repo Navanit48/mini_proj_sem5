@@ -1,0 +1,176 @@
+{
+  "name": "AidFlow 03 - Stuck application nudge",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "days", "daysInterval": 1, "triggerAtHour": 10 }] }
+      },
+      "id": "c3000000-0000-4000-8000-000000000001",
+      "name": "Every morning 10:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.AIDFLOW_API_URL }}/webhooks/n8n/stuck-applications",
+        "sendQuery": true,
+        "queryParameters": { "parameters": [{ "name": "stale_days", "value": "7" }] },
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "x-n8n-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000002",
+      "name": "Get stuck applications",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": { "fieldToSplitOut": "applications", "options": {} },
+      "id": "c3000000-0000-4000-8000-000000000003",
+      "name": "Split applications",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [480, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.AIDFLOW_FROM_EMAIL }}",
+        "toEmail": "={{ $json.email }}",
+        "subject": "={{ 'AidFlow: ' + $json.scheme_name + ' needs your attention' }}",
+        "emailFormat": "text",
+        "text": "={{ 'Hi ' + ($json.full_name || 'there') + ',\\n\\nYour ' + $json.scheme_name + ' application (' + $json.application_code + ') has had no update for ' + $json.days_since_update + ' days.\\n\\nNext step: ' + $json.suggested_action + ($json.acknowledgement_number ? '\\nAcknowledgement number: ' + $json.acknowledgement_number : '') + ($json.application_url ? '\\nOfficial portal: ' + $json.application_url : '') + '\\n\\n- AidFlow AI' }}",
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000004",
+      "name": "First nudge email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [720, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.AIDFLOW_API_URL }}/webhooks/n8n/nudge-sent",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "x-n8n-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ application_id: $('Split applications').item.json.application_id, channel: 'email' }) }}",
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000005",
+      "name": "Log first nudge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 0]
+    },
+    {
+      "parameters": { "amount": 3, "unit": "days" },
+      "id": "c3000000-0000-4000-8000-000000000006",
+      "name": "Wait 3 days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1200, 0],
+      "webhookId": "aidflow-stuck-wait"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.AIDFLOW_API_URL }}/webhooks/n8n/applications/{{ $('Split applications').item.json.application_id }}/state",
+        "sendQuery": true,
+        "queryParameters": { "parameters": [{ "name": "stale_days", "value": "7" }] },
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "x-n8n-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000007",
+      "name": "Check status again",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "still-stuck",
+              "leftValue": "={{ $json.still_stuck }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000008",
+      "name": "Still stuck?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1680, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.AIDFLOW_FROM_EMAIL }}",
+        "toEmail": "={{ $('Split applications').item.json.email }}",
+        "subject": "={{ 'Reminder: ' + $('Split applications').item.json.scheme_name + ' is still waiting' }}",
+        "emailFormat": "text",
+        "text": "={{ 'This is a second reminder about application ' + $('Split applications').item.json.application_code + '.\\n\\n' + $('Split applications').item.json.suggested_action + '\\n\\nIf you have already acted, record the new status in AidFlow so these reminders stop.\\n\\n- AidFlow AI' }}",
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000009",
+      "name": "Second nudge email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1920, -80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.AIDFLOW_API_URL }}/webhooks/n8n/nudge-sent",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "x-n8n-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ application_id: $('Split applications').item.json.application_id, channel: 'email' }) }}",
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000010",
+      "name": "Log second nudge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2160, -80]
+    },
+    {
+      "parameters": {},
+      "id": "c3000000-0000-4000-8000-000000000011",
+      "name": "Moved on: no second nudge",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1920, 100]
+    }
+  ],
+  "connections": {
+    "Every morning 10:00": { "main": [[{ "node": "Get stuck applications", "type": "main", "index": 0 }]] },
+    "Get stuck applications": { "main": [[{ "node": "Split applications", "type": "main", "index": 0 }]] },
+    "Split applications": { "main": [[{ "node": "First nudge email", "type": "main", "index": 0 }]] },
+    "First nudge email": { "main": [[{ "node": "Log first nudge", "type": "main", "index": 0 }]] },
+    "Log first nudge": { "main": [[{ "node": "Wait 3 days", "type": "main", "index": 0 }]] },
+    "Wait 3 days": { "main": [[{ "node": "Check status again", "type": "main", "index": 0 }]] },
+    "Check status again": { "main": [[{ "node": "Still stuck?", "type": "main", "index": 0 }]] },
+    "Still stuck?": {
+      "main": [
+        [{ "node": "Second nudge email", "type": "main", "index": 0 }],
+        [{ "node": "Moved on: no second nudge", "type": "main", "index": 0 }]
+      ]
+    },
+    "Second nudge email": { "main": [[{ "node": "Log second nudge", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "Asia/Kolkata" },
+  "pinData": {},
+  "tags": []
+}

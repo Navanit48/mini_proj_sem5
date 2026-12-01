@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from app.schemas.user import UserProfileUpdate
+from app.services.required_documents import analyse_document_gap, get_required_documents
 from app.utils.ocr_compat import fetch_ocr_results_by_document_ids
 from app.utils.supabase_client import safe_data
 
@@ -21,6 +22,33 @@ INTERNAL_STAGES = {
     "submitted": ("under_review", 25, "AidFlow is checking the saved application package."),
     "under_review": ("ai_document_verification", 55, "AidFlow is reviewing the attached documents using preliminary OCR checks."),
 }
+
+
+# Statuses that come from outside AidFlow after the user submits through the official channel.
+# value: (progress, timeline description, notification title)
+EXTERNAL_STATUSES: dict[str, tuple[int, str, str]] = {
+    "submitted_to_government": (
+        80,
+        "Submitted through the official channel. Keep the acknowledgement number safe.",
+        "Application submitted",
+    ),
+    "under_government_review": (
+        88,
+        "The department is reviewing your application.",
+        "Application under review",
+    ),
+    "query_raised": (
+        90,
+        "The department raised a query or asked for more documents. Respond before the deadline.",
+        "Action needed: query raised",
+    ),
+    "approved": (100, "Your application was approved.", "Application approved"),
+    "rejected": (100, "Your application was rejected. Check the reason on the official portal.", "Application rejected"),
+}
+TERMINAL_STATUSES = {"approved", "rejected"}
+# An external update is only accepted once the package is ready or already submitted.
+EXTERNAL_ENTRY_STATUSES = {"ready_for_government_submission", *EXTERNAL_STATUSES}
+STUCK_STATUSES = {"ready_for_government_submission", "submitted_to_government", "under_government_review", "query_raised"}
 
 
 def _load_profile(supabase, user_id: str) -> dict[str, Any]:
@@ -120,11 +148,13 @@ def create_application_preview(
         field for field in PROFILE_FIELDS
         if profile.get(field) is None or profile.get(field) == ""
     ]
+    required_documents = get_required_documents(supabase, scheme_id)
     return {
         "scheme": scheme,
         "profile": profile,
         "eligibility": eligibility,
         "documents": documents,
+        "document_gap": analyse_document_gap(required_documents, documents),
         "missing_profile_fields": missing_profile_fields,
         "notice": "This review creates an AidFlow application package. It does not submit information to a government portal.",
     }
@@ -209,7 +239,7 @@ def submit_application(
 def advance_application(supabase, application_id: str, user_id: str) -> bool:
     """Advance one AidFlow-owned workflow stage when its prerequisites are met."""
     app_response = supabase.table("applications").select(
-        "id,user_id,status"
+        "id,user_id,status,scheme_id"
     ).eq("id", application_id).eq("user_id", user_id).maybe_single().execute()
     application = safe_data(app_response)
     if not application:
@@ -232,6 +262,13 @@ def advance_application(supabase, application_id: str, user_id: str) -> bool:
             if docs else
             "The AidFlow package is assembled. No documents were attached; confirm the scheme's official document requirements before external submission."
         )
+        required = get_required_documents(supabase, application.get("scheme_id")) if application.get("scheme_id") else []
+        if required:
+            gap = analyse_document_gap(required, docs)
+            if gap["blocking"]:
+                description += " Still missing or unverified for this scheme: " + ", ".join(gap["blocking"]) + "."
+            else:
+                description += " All mandatory documents for this scheme passed the preliminary check."
     else:
         return False
 
@@ -297,7 +334,7 @@ def _serialize_application(supabase, application: dict[str, Any], user_id: str) 
     ).eq("application_id", application["id"]).order("occurred_at").execute()
     events = sorted(
         events_response.data or [],
-        key=lambda event: (event.get("progress", 0), str(event.get("occurred_at") or "")),
+        key=lambda event: (str(event.get("occurred_at") or ""), event.get("progress", 0)),
     )
     progress = events[-1]["progress"] if events else 0
     return {
@@ -306,23 +343,39 @@ def _serialize_application(supabase, application: dict[str, Any], user_id: str) 
         "progress": progress,
         "documents": documents,
         "timeline": events,
-        "external_stages": [
-            {
-                "status": "not_started",
-                "title": "Government review",
-                "description": "This step begins only after you submit the package through the official government channel.",
-                "occurred_at": None,
-                "progress": 0,
-            },
-            {
-                "status": "not_started",
-                "title": "Government decision (approved or rejected)",
-                "description": "AidFlow does not receive or simulate an official decision.",
-                "occurred_at": None,
-                "progress": 0,
-            },
-        ],
+        "external_stages": _pending_external_stages(application["status"]),
     }
+
+
+def _pending_external_stages(status: str) -> list[dict[str, Any]]:
+    """Stages that have not happened yet, so the timeline shows what is still ahead."""
+    reviewed = {"under_government_review", "query_raised", *TERMINAL_STATUSES}
+    stages = []
+    if status not in EXTERNAL_STATUSES:
+        stages.append({
+            "status": "not_started",
+            "title": "Submit through the official channel",
+            "description": "Submit the package on the scheme's official portal, then record the acknowledgement number here.",
+            "occurred_at": None,
+            "progress": 0,
+        })
+    if status not in reviewed:
+        stages.append({
+            "status": "not_started",
+            "title": "Government review",
+            "description": "Updates arrive from portal emails through the n8n status workflow, or you can record them yourself.",
+            "occurred_at": None,
+            "progress": 0,
+        })
+    if status not in TERMINAL_STATUSES:
+        stages.append({
+            "status": "not_started",
+            "title": "Government decision (approved or rejected)",
+            "description": "The decision is recorded from the department's own message. AidFlow never decides it.",
+            "occurred_at": None,
+            "progress": 0,
+        })
+    return stages
 
 
 def list_applications(supabase, user_id: str) -> list[dict[str, Any]]:

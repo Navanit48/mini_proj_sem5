@@ -3,9 +3,34 @@ AidFlow AI - Eligibility Engine Service
 Evaluates user profiles against scheme rules.
 """
 
+from datetime import date, datetime
 from typing import List, Dict, Any
 
 ELIGIBLE_MATCH_THRESHOLD = 70.0
+
+
+def _age_from_date_of_birth(value: Any, today: date | None = None) -> int | None:
+    """Return completed years from a date of birth, or None when it cannot be read."""
+    if isinstance(value, datetime):
+        born = value.date()
+    elif isinstance(value, date):
+        born = value
+    else:
+        try:
+            born = date.fromisoformat(str(value)[:10])
+        except (TypeError, ValueError):
+            return None
+    today = today or date.today()
+    years = today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+    return years if years >= 0 else None
+
+
+def _with_derived_fields(profile: Dict[str, Any]) -> Dict[str, Any]:
+    """Copy the profile and add fields computed from it (currently `age`)."""
+    enriched = dict(profile or {})
+    if enriched.get("age") is None:
+        enriched["age"] = _age_from_date_of_birth(enriched.get("date_of_birth"))
+    return enriched
 
 
 def evaluate_eligibility(user_profile: Dict[str, Any], scheme_rules: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -14,7 +39,8 @@ def evaluate_eligibility(user_profile: Dict[str, Any], scheme_rules: List[Dict[s
     Returns a list of results with match percentages and matched/failed rules.
     """
     results = []
-    
+    user_profile = _with_derived_fields(user_profile)
+
     for rule_record in scheme_rules:
         scheme = rule_record.get("schemes") or {}
         if scheme.get("is_active") is False:
@@ -71,6 +97,10 @@ def _eval_node(node: Dict[str, Any], profile: Dict[str, Any], matched: List[str]
         # Evaluation logic
         is_match = False
         desc = f"{field} {op} {target}"
+        label = node.get("label")
+        if label:
+            # A readable reason is shown first; the raw condition stays for traceability.
+            desc = f"{label} ({desc})"
         
         if actual is None or (isinstance(actual, str) and not actual.strip()):
             is_match = False

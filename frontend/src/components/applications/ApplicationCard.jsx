@@ -1,13 +1,7 @@
 import { ArrowRight, FileText } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { cn } from '../../lib/utils';
-
-const statusLabels = {
-  submitted: 'Submitted',
-  under_review: 'Under Review',
-  ai_document_verification: 'AI Preliminary Verification',
-  ready_for_government_submission: 'Ready for Government Submission',
-};
+import { STATUS_LABELS, STATUS_TONES } from '../../lib/applicationStatus';
 
 const ApplicationCard = ({ application }) => (
   <article className="rounded-2xl border border-border/60 bg-card p-5">
@@ -18,11 +12,9 @@ const ApplicationCard = ({ application }) => (
       </div>
       <span className={cn(
         'shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium',
-        application.status === 'ready_for_government_submission'
-          ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300'
-          : 'border-border bg-secondary/50 text-muted-foreground',
+        STATUS_TONES[application.status] || 'border-border bg-secondary/50 text-muted-foreground',
       )}>
-        {statusLabels[application.status] || 'In progress'}
+        {STATUS_LABELS[application.status] || 'In progress'}
       </span>
     </div>
 
@@ -34,7 +26,7 @@ const ApplicationCard = ({ application }) => (
 
     <div className="mt-3">
       <div className="mb-1.5 flex justify-between text-xs text-muted-foreground">
-        <span>AidFlow package progress</span><span>{application.progress}%</span>
+        <span>Application progress</span><span>{application.progress}%</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label="AidFlow application package progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={application.progress}>
         <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${application.progress}%` }} />

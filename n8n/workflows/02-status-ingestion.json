@@ -1,0 +1,112 @@
+{
+  "name": "AidFlow 02 - Status ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "read",
+        "format": "simple",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000001",
+      "name": "Portal email arrives (IMAP)",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aidflow-status-inbound",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "name": "Forwarded message (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 220],
+      "webhookId": "aidflow-status-inbound"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Accept both triggers and produce one shape for the AidFlow parser.\n// Webhook body: { text, subject?, user_id?, scheme_id? } (for Telegram or a quick curl test).\n// IMAP: plain-text email with text and subject.\nconst out = [];\nfor (const item of $input.all()) {\n  const body = item.json.body || item.json;\n  const text = String(body.text || body.textPlain || body.message || '').trim();\n  if (!text) continue;\n  out.push({ json: {\n    text: text.slice(0, 20000),\n    subject: body.subject ? String(body.subject).slice(0, 500) : null,\n    user_id: body.user_id || null,\n    scheme_id: body.scheme_id || null,\n  }});\n}\nreturn out;"
+      },
+      "id": "b2000000-0000-4000-8000-000000000003",
+      "name": "Normalise message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 100]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.AIDFLOW_API_URL }}/webhooks/n8n/parse-status",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "x-n8n-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000004",
+      "name": "AidFlow: parse and update status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "applied-check",
+              "leftValue": "={{ $json.applied }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000005",
+      "name": "Applied to an application?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [740, 100]
+    },
+    {
+      "parameters": {},
+      "id": "b2000000-0000-4000-8000-000000000006",
+      "name": "Done: timeline updated",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [980, 20]
+    },
+    {
+      "parameters": {},
+      "id": "b2000000-0000-4000-8000-000000000007",
+      "name": "Ignored: no status or no matching application",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [980, 200]
+    }
+  ],
+  "connections": {
+    "Portal email arrives (IMAP)": { "main": [[{ "node": "Normalise message", "type": "main", "index": 0 }]] },
+    "Forwarded message (Webhook)": { "main": [[{ "node": "Normalise message", "type": "main", "index": 0 }]] },
+    "Normalise message": { "main": [[{ "node": "AidFlow: parse and update status", "type": "main", "index": 0 }]] },
+    "AidFlow: parse and update status": { "main": [[{ "node": "Applied to an application?", "type": "main", "index": 0 }]] },
+    "Applied to an application?": {
+      "main": [
+        [{ "node": "Done: timeline updated", "type": "main", "index": 0 }],
+        [{ "node": "Ignored: no status or no matching application", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "Asia/Kolkata" },
+  "pinData": {},
+  "tags": []
+}

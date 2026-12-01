@@ -90,6 +90,18 @@ async def get_scheme(scheme_id: str, user=Depends(get_current_user)):
     return scheme
 
 
+@router.get("/{scheme_id}/required-documents")
+async def scheme_required_documents(scheme_id: str, user=Depends(get_current_user)):
+    """Documents this scheme needs, with the signed-in user's readiness for each."""
+    from app.services.required_documents import build_document_gap
+
+    supabase = get_supabase_client()
+    scheme = safe_data(supabase.table("schemes").select("id").eq("id", scheme_id).maybe_single().execute())
+    if not scheme:
+        raise HTTPException(status_code=404, detail="Scheme not found")
+    return build_document_gap(supabase, user.id, scheme_id)
+
+
 @router.post("", response_model=SchemeResponse, status_code=201)
 async def create_scheme(data: SchemeCreate, admin=Depends(require_admin)):
     """Create a new scheme (Admin only)."""

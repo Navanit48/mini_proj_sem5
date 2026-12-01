@@ -11,7 +11,28 @@ ApplicationStatus = Literal[
     "under_review",
     "ai_document_verification",
     "ready_for_government_submission",
+    "submitted_to_government",
+    "under_government_review",
+    "query_raised",
+    "approved",
+    "rejected",
 ]
+
+ExternalStatus = Literal[
+    "submitted_to_government",
+    "under_government_review",
+    "query_raised",
+    "approved",
+    "rejected",
+]
+
+
+class ExternalStatusUpdate(BaseModel):
+    """A government-side status the user records after checking the official channel."""
+
+    status: ExternalStatus
+    acknowledgement_number: str | None = Field(default=None, max_length=40)
+    note: str | None = Field(default=None, max_length=300)
 
 
 class ApplicationPreviewRequest(BaseModel):
@@ -43,6 +64,7 @@ class ApplicationEvent(BaseModel):
     description: str
     progress: int
     occurred_at: datetime | str
+    source: str | None = None
 
 
 class ExternalApplicationStage(BaseModel):
@@ -62,6 +84,8 @@ class ApplicationResponse(BaseModel):
     status: ApplicationStatus
     submitted_at: datetime | str
     updated_at: datetime | str
+    acknowledgement_number: str | None = None
+    external_status_updated_at: datetime | str | None = None
     progress: int
     profile_snapshot: dict[str, Any]
     eligibility_snapshot: dict[str, Any] = Field(default_factory=dict)
@@ -80,5 +104,6 @@ class ApplicationPreviewResponse(BaseModel):
     profile: dict[str, Any]
     eligibility: dict[str, Any] = Field(default_factory=dict)
     documents: list[dict[str, Any]] = Field(default_factory=list)
+    document_gap: dict[str, Any] = Field(default_factory=dict)
     missing_profile_fields: list[str] = Field(default_factory=list)
     notice: str

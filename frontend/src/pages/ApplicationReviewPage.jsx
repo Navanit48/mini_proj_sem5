@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Check, FileText, Loader2, ShieldCheck } from 'lucide-react';
 import api from '../lib/api';
+import RequiredDocumentsPanel from '../components/applications/RequiredDocumentsPanel';
 
 const profileFields = [
   { key: 'full_name', label: 'Full name', type: 'text' },
@@ -153,6 +154,8 @@ const ApplicationReviewPage = () => {
           )}
           <p className="mt-3 text-xs text-muted-foreground">Changing these values updates this application snapshot only. Run eligibility again if you want a result based on the edits.</p>
         </section>
+
+        <RequiredDocumentsPanel gap={preview.document_gap} />
 
         <section className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6">
           <div className="mb-4">

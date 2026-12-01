@@ -4,6 +4,8 @@ import { ArrowLeft, FileCheck2, Loader2, Plus, ShieldAlert } from 'lucide-react'
 import api from '../lib/api';
 import ApplicationCard from '../components/applications/ApplicationCard';
 import ApplicationTimeline from '../components/applications/ApplicationTimeline';
+import ExternalStatusPanel from '../components/applications/ExternalStatusPanel';
+import { AIDFLOW_PROGRESSING, STATUS_LABELS, STATUS_TONES } from '../lib/applicationStatus';
 
 const ApplicationsPage = () => {
   const { applicationId } = useParams();
@@ -41,8 +43,8 @@ const ApplicationsPage = () => {
     load();
     const interval = setInterval(() => {
       const isProgressing = applicationId
-        ? ['submitted', 'under_review', 'ai_document_verification'].includes(applicationStatusRef.current)
-        : applicationsRef.current.some(item => ['submitted', 'under_review', 'ai_document_verification'].includes(item.status));
+        ? AIDFLOW_PROGRESSING.includes(applicationStatusRef.current)
+        : applicationsRef.current.some(item => AIDFLOW_PROGRESSING.includes(item.status));
       if (isProgressing) load();
     }, 5000);
     return () => {
@@ -61,15 +63,27 @@ const ApplicationsPage = () => {
         {application && (
           <>
             <header className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6">
-              <p className="text-xs font-semibold uppercase tracking-wide text-primary">{application.application_code}</p>
-              <h1 className="mt-1 text-2xl font-bold text-foreground">{application.scheme_name}</h1>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">{application.application_code}</p>
+                  <h1 className="mt-1 text-2xl font-bold text-foreground">{application.scheme_name}</h1>
+                </div>
+                <span className={`rounded-full border px-3 py-1 text-xs font-medium ${STATUS_TONES[application.status] || 'border-border bg-secondary/50 text-muted-foreground'}`}>
+                  {STATUS_LABELS[application.status] || 'In progress'}
+                </span>
+              </div>
+              {application.acknowledgement_number && (
+                <p className="mt-2 text-xs text-muted-foreground">Acknowledgement number: <strong className="text-foreground">{application.acknowledgement_number}</strong></p>
+              )}
               <p className="mt-2 text-sm text-muted-foreground">Saved {new Date(application.submitted_at).toLocaleString('en-IN')}</p>
-              <div className="mt-5 flex items-center justify-between text-xs text-muted-foreground"><span>AidFlow package progress</span><strong className="text-foreground">{application.progress}%</strong></div>
+              <div className="mt-5 flex items-center justify-between text-xs text-muted-foreground"><span>Application progress</span><strong className="text-foreground">{application.progress}%</strong></div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label="AidFlow application package progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={application.progress}>
                 <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${application.progress}%` }} />
               </div>
-              <p className="mt-3 text-xs text-muted-foreground">Progress covers AidFlow package preparation. External government review and decisions are not connected.</p>
+              <p className="mt-3 text-xs text-muted-foreground">AidFlow prepares the package up to 75%. After that, progress follows the status you record or the department's emails that n8n reads. AidFlow never decides an outcome.</p>
             </header>
+
+            <ExternalStatusPanel application={application} onUpdated={setApplication} />
 
             <section className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6">
               <h2 className="mb-5 font-semibold text-foreground">Application timeline</h2>

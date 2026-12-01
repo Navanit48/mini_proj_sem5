@@ -1,0 +1,80 @@
+{
+  "name": "AidFlow 01 - Deadline reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "days", "daysInterval": 1, "triggerAtHour": 9 }] }
+      },
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Every morning 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.AIDFLOW_API_URL }}/webhooks/n8n/due-reminders",
+        "sendQuery": true,
+        "queryParameters": { "parameters": [{ "name": "days", "value": "7" }] },
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "x-n8n-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Get due checklist items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": { "fieldToSplitOut": "reminders", "options": {} },
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Split reminders",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [480, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.AIDFLOW_FROM_EMAIL }}",
+        "toEmail": "={{ $json.email }}",
+        "subject": "={{ 'AidFlow: ' + $json.items_count + ' application task(s) due soon' }}",
+        "emailFormat": "text",
+        "text": "={{ 'Hi ' + ($json.full_name || 'there') + ',\\n\\nThese checklist items need attention:\\n\\n' + $json.items.map(i => '- ' + i.title + ' (' + i.scheme_name + ') - due ' + i.due_date + (i.days_left < 0 ? ' [OVERDUE]' : ' [in ' + i.days_left + ' day(s)]')).join('\\n') + '\\n\\nOpen AidFlow to tick them off.\\n\\n- AidFlow AI' }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Send reminder email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [720, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.AIDFLOW_API_URL }}/webhooks/n8n/reminder-sent",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "x-n8n-secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ user_id: $('Split reminders').item.json.user_id, items_count: $('Split reminders').item.json.items_count }) }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Tell AidFlow it was sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 0]
+    }
+  ],
+  "connections": {
+    "Every morning 9:00": { "main": [[{ "node": "Get due checklist items", "type": "main", "index": 0 }]] },
+    "Get due checklist items": { "main": [[{ "node": "Split reminders", "type": "main", "index": 0 }]] },
+    "Split reminders": { "main": [[{ "node": "Send reminder email", "type": "main", "index": 0 }]] },
+    "Send reminder email": { "main": [[{ "node": "Tell AidFlow it was sent", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "Asia/Kolkata" },
+  "pinData": {},
+  "tags": []
+}

@@ -32,3 +32,9 @@ supabase/.temp/
 
 # n8n
 n8n_data/
+
+# npm caches (never commit these)
+.npm-cache/
+.npm-local-cache/
+**/.npm-cache/
+**/.npm-local-cache/
