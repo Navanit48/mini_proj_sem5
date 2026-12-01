@@ -82,6 +82,8 @@ def normalize_ocr_result(
         normalized["mismatches"] = []
     if normalized.get("warnings") is None:
         normalized["warnings"] = []
+    if any("Native PDF text extracted directly" in str(item) for item in normalized["warnings"]):
+        normalized["confidence_score"] = None
     return normalized
 
 

@@ -34,6 +34,11 @@ class FakeQuery:
         self.filters.append((key, value))
         return self
 
+    def ilike(self, key, value):
+        matches = [row[key] for row in self.client.rows.get(self.table, []) if
+                   str(row.get(key) or "").casefold() == value.casefold()]
+        return self.in_(key, matches)
+
     def in_(self, key, values):
         self.membership.append((key, list(values)))
         return self
@@ -113,5 +118,35 @@ class FakeSupabase:
 
         self.auth = SimpleNamespace(admin=_Admin())
 
+    def rpc(self, name, args):
+        return external_status_rpc(self, name, args)
+
     def table(self, name):
         return FakeQuery(self, name)
+
+
+def external_status_rpc(client, name, args):
+    """Model the transaction result for API tests. SQL is exercised separately."""
+    assert name == "record_external_event"
+
+    def execute():
+        app = next(row for row in client.rows["applications"] if row["id"] == args["p_id"] and row["user_id"] == args["p_owner"])
+        if app["status"] != args["p_expected"]:
+            return SimpleNamespace(data="conflict")
+        if args["p_ack"]:
+            app["acknowledgement_number"] = args["p_ack"]
+        if app["status"] == args["p_status"]:
+            return SimpleNamespace(data="duplicate")
+        app["status"] = args["p_status"]
+        now = args["p_time"] or datetime.now(timezone.utc).isoformat()
+        app["external_status_updated_at"] = now
+        if app["status"] == "submitted_to_government":
+            app["external_submitted_at"] = now
+        client.table("application_events").insert({
+            "application_id": app["id"], "status": app["status"], "description": args["p_description"],
+            "progress": args["p_progress"], "source": args["p_source"], "occurred_at": now,
+        }).execute()
+        client.table("notifications").insert({"user_id": app["user_id"], "metadata": {"status": app["status"]}}).execute()
+        return SimpleNamespace(data="changed")
+
+    return SimpleNamespace(execute=execute)

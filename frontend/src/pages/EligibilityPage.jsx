@@ -221,7 +221,7 @@ const EligibilityPage = () => {
         land_holding_acres: parseOptionalNumber(profile.land_holding_acres),
       };
 
-      await api.put('/auth/profile', payload).catch(() => null);
+      await api.put('/auth/profile', { ...payload, category: payload.category || null, gender: payload.gender || null });
       const response = await api.post('/eligibility/check', payload);
       refreshProfile?.().catch(() => null);
       setResults(response.data);
@@ -256,6 +256,7 @@ const EligibilityPage = () => {
           <h1 className="text-2xl sm:text-[28px] font-bold text-foreground tracking-tight">
             {step === 'results' ? 'Eligibility Results' : 'Check Eligibility'}
           </h1>
+          <p className="text-xs text-muted-foreground">Percentages reflect the rules stored in AidFlow. Confirm all current eligibility conditions on the official portal.</p>
           <p className="text-sm text-muted-foreground mt-1.5">
             {step === 'results'
               ? `${matchedCount} eligible · ${partialCount} partially eligible out of ${totalCount} schemes`

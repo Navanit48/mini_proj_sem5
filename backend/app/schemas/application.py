@@ -1,5 +1,6 @@
 """API schemas for AidFlow application packages and tracking."""
 
+from uuid import UUID
 from datetime import datetime
 from typing import Any, Literal
 
@@ -41,6 +42,7 @@ class ApplicationPreviewRequest(BaseModel):
 
 
 class ApplicationSubmitRequest(BaseModel):
+    submission_id: UUID | None = None
     scheme_id: str
     profile_overrides: dict[str, Any] = Field(default_factory=dict)
     document_ids: list[str] = Field(default_factory=list, max_length=20)
@@ -80,6 +82,7 @@ class ApplicationResponse(BaseModel):
     application_code: str
     user_id: str
     scheme_id: str
+    application_url: str | None = None
     scheme_name: str
     status: ApplicationStatus
     submitted_at: datetime | str

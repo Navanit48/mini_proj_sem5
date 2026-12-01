@@ -29,8 +29,8 @@ STATUS_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
         r"\bapplication (?:has been )?(?:closed|cancelled|canceled)\b",
     )),
     ("approved", (
-        r"\b(?:approved|sanctioned|accepted|granted|disbursed|credited)\b",
-        r"\bcongratulations\b",
+        r"\b(?:application|claim|request|status)(?:\s+AF\d{4}[A-F0-9]{6})?"
+        r"\s*(?::|=|has been|was|is now|is|has status)?\s*(?:approved|sanctioned|granted)\b",
         r"\bbenefit(?:s)? (?:has|have) been (?:released|transferred)\b",
     )),
     ("query_raised", (
@@ -60,6 +60,10 @@ COMPILED_PATTERNS = [
 
 def detect_status(text: str) -> tuple[str | None, str | None]:
     """Return (status, matched_phrase) for the strongest status wording in text."""
+    if re.search(r"\b(if|once|when|may be|could be|not yet|awaiting|pending)\s+(?:your application is |it is |being )?(approved|rejected|sanctioned|accepted)\b", text, re.I):
+        return None, None
+    if re.search(r"\b(?:not|never) (?:been )?(?:rejected|declined|denied)\b", text, re.I):
+        return None, None
     for status, patterns in COMPILED_PATTERNS:
         for pattern in patterns:
             match = pattern.search(text or "")
@@ -74,6 +78,8 @@ def parse_status_message(text: str, subject: str | None = None) -> dict[str, Any
     code_match = APPLICATION_CODE_RE.search(combined.upper())
     status, phrase = detect_status(combined)
 
+    if len(set(APPLICATION_CODE_RE.findall(combined.upper()))) > 1:
+        status, phrase = None, None
     ack_number = None
     for match in ACK_RE.finditer(combined):
         candidate = match.group("ack").strip("-/").upper()

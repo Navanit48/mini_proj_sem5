@@ -2,7 +2,7 @@ import { Check, Circle, Clock3 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { STATUS_LABELS } from '../../lib/applicationStatus';
 
-const SOURCE_LABELS = { user: 'recorded by you', n8n: 'read from an email by n8n' };
+const SOURCE_LABELS = { user: 'recorded by you', n8n: 'received through the status webhook' };
 
 const formatDate = (date) => date
   ? new Date(date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })

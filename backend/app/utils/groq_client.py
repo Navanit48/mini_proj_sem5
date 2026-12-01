@@ -14,7 +14,7 @@ import time
 def get_groq_client() -> Groq:
     """Create and return a cached Groq client instance."""
     settings = get_settings()
-    return Groq(api_key=settings.GROQ_API_KEY)
+    return Groq(api_key=settings.GROQ_API_KEY, timeout=15.0, max_retries=0)
 
 
 def call_groq(

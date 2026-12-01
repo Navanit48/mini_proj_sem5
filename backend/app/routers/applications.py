@@ -43,6 +43,7 @@ async def create_application(
         data.profile_overrides,
         data.document_ids,
         data.eligibility_check_id,
+        str(data.submission_id) if data.submission_id else None,
     )
     return get_application(supabase, user.id, application["id"])
 

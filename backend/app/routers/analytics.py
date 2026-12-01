@@ -90,7 +90,6 @@ async def get_dashboard_stats(user=Depends(get_current_user)):
         "unreadable": sum(row.get("verification_status") == "unreadable" for row in verification_rows),
         "processing": sum(
             document.get("status") in {"pending", "uploaded", "processing"}
-            or document.get("id") not in verification_by_id
             for document in document_rows
         ),
     }
@@ -119,7 +118,7 @@ async def get_dashboard_stats(user=Depends(get_current_user)):
         ai_insights = []
 
     try:
-        recent_applications = list_applications(supabase, user.id)[:3]
+        recent_applications = list_applications(supabase, user.id, limit=3)
     except Exception:
         logger.exception("Could not load application data for dashboard")
         recent_applications = []

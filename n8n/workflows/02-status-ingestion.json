@@ -10,6 +10,7 @@
       },
       "id": "b2000000-0000-4000-8000-000000000001",
       "name": "Portal email arrives (IMAP)",
+      "disabled": true,
       "type": "n8n-nodes-base.emailReadImap",
       "typeVersion": 2,
       "position": [0, 0]
@@ -17,6 +18,7 @@
     {
       "parameters": {
         "httpMethod": "POST",
+        "authentication": "headerAuth",
         "path": "aidflow-status-inbound",
         "options": {}
       },
@@ -29,7 +31,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Accept both triggers and produce one shape for the AidFlow parser.\n// Webhook body: { text, subject?, user_id?, scheme_id? } (for Telegram or a quick curl test).\n// IMAP: plain-text email with text and subject.\nconst out = [];\nfor (const item of $input.all()) {\n  const body = item.json.body || item.json;\n  const text = String(body.text || body.textPlain || body.message || '').trim();\n  if (!text) continue;\n  out.push({ json: {\n    text: text.slice(0, 20000),\n    subject: body.subject ? String(body.subject).slice(0, 500) : null,\n    user_id: body.user_id || null,\n    scheme_id: body.scheme_id || null,\n  }});\n}\nreturn out;"
+        "jsCode": "// Accept both triggers and produce one shape for the AidFlow parser.\n// Webhook body: { text, subject?, user_id?, scheme_id? } (for Telegram or a quick curl test).\n// IMAP: plain-text email with text and subject.\nconst out = [];\nfor (const item of $input.all()) {\n  const body = item.json.body || item.json;\n  const text = String(body.text || body.textPlain || body.message || '').trim();\n  if (!text) continue;\n  out.push({ json: {\n    text: text.slice(0, 20000),\n    subject: body.subject ? String(body.subject).slice(0, 500) : null,\n    event_id: body.event_id || body.messageId || null,\n    occurred_at: body.occurred_at || body.date || null,\n    user_id: body.user_id || null,\n    scheme_id: body.scheme_id || null,\n  }});\n}\nreturn out;"
       },
       "id": "b2000000-0000-4000-8000-000000000003",
       "name": "Normalise message",
@@ -50,6 +52,9 @@
       },
       "id": "b2000000-0000-4000-8000-000000000004",
       "name": "AidFlow: parse and update status",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [500, 100]

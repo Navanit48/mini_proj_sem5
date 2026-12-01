@@ -20,6 +20,7 @@ const ApplicationReviewPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const schemeId = searchParams.get('scheme_id');
+  const [submissionId] = useState(() => crypto.randomUUID());
   const [preview, setPreview] = useState(null);
   const [profile, setProfile] = useState({});
   const [selectedDocuments, setSelectedDocuments] = useState([]);
@@ -39,7 +40,7 @@ const ApplicationReviewPage = () => {
         if (!active) return;
         setPreview(data);
         setProfile(data.profile || {});
-        setSelectedDocuments((data.documents || []).map(document => document.id));
+        setSelectedDocuments((data.document_gap?.requirements || []).filter(item => ["ready", "manual_photo"].includes(item.status)).map(item => item.document_id));
       })
       .catch((requestError) => {
         if (active) setError(requestError.response?.data?.detail || 'Application details could not be loaded.');
@@ -72,6 +73,7 @@ const ApplicationReviewPage = () => {
     try {
       const { data } = await api.post('/applications', {
         scheme_id: schemeId,
+        submission_id: submissionId,
         profile_overrides: overrides,
         document_ids: selectedDocuments,
         eligibility_check_id: preview?.eligibility?.check_id || null,
@@ -177,7 +179,7 @@ const ApplicationReviewPage = () => {
               ))}
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No documents uploaded yet. You can save this package and attach documents later through the Documents page.</div>
+            <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No documents uploaded yet. Upload the required documents on the Documents page before submitting.</div>
           )}
         </section>
 

@@ -29,7 +29,7 @@ CATEGORY_ALIASES = {
 
 
 def _normalize_text(value: Any) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
+    return re.sub(r"[^\w]+", " ", str(value or "").casefold()).strip()
 
 
 def _parse_date(value: Any) -> date | None:
@@ -67,7 +67,7 @@ def verify_extracted_document(
     doc_type: str,
     extracted_fields: dict[str, Any] | None,
     profile: dict[str, Any] | None,
-    ocr_confidence: float,
+    ocr_confidence: float | None,
     min_confidence: float | None = None,
     reference_date: date | None = None,
 ) -> dict[str, Any]:
@@ -99,7 +99,7 @@ def verify_extracted_document(
             norm_doc = _normalize_text(doc_name)
             norm_prof = _normalize_text(prof_name)
             score = round(fuzz.token_sort_ratio(norm_doc, norm_prof), 2)
-            matched = score >= NAME_MATCH_THRESHOLD
+            matched = bool(norm_doc and norm_prof) and score >= NAME_MATCH_THRESHOLD
             reason = (
                 f"Name matches profile ({score}% similarity)."
                 if matched
@@ -147,7 +147,7 @@ def verify_extracted_document(
                     else f"DOB '{doc_dob.isoformat()}' does not match profile DOB '{prof_dob.isoformat()}'."
                 )
             else:
-                matched = _normalize_text(doc_dob_raw) == _normalize_text(prof_dob_raw)
+                matched = False
                 reason = (
                     "Date of birth matches profile."
                     if matched
@@ -292,7 +292,7 @@ def verify_extracted_document(
 
     # 6. Confidence & completeness check -> decide status purely by rules
     has_extracted_data = any(v is not None and v != "" for v in fields.values())
-    low_confidence = conf_ratio < threshold
+    low_confidence = ocr_confidence is not None and conf_ratio < threshold
     if low_confidence:
         warnings.append(
             f"OCR confidence ({round(conf_ratio * 100, 1)}%) is below minimum threshold ({round(threshold * 100, 1)}%)."
@@ -300,10 +300,23 @@ def verify_extracted_document(
     if doc_type != "photo" and not has_extracted_data:
         warnings.append("No structured fields could be extracted from the document.")
 
+    required_matches = {
+        "aadhaar": ("name", "dob"), "income_certificate": ("name", "annual_income"),
+        "caste_certificate": ("name", "category"), "bank_passbook": ("name",),
+    }
+    for field in required_matches.get(doc_type, ()):
+        if field_results.get(field, {}).get("status") != "match":
+            warnings.append(f"Required comparison unavailable or unsuccessful: {field}.")
+    if doc_type == "bank_passbook" and not fields.get("ifsc"):
+        warnings.append("Missing IFSC on the bank document.")
+    if doc_type == "aadhaar" and not fields.get("masked_id"):
+        warnings.append("Missing masked identity number.")
+    if doc_type not in required_matches:
+        warnings.append("This document requires manual review.")
     if mismatch_details:
         verification_status = "mismatch"
         summary = f"{len(mismatch_details)} issue(s) found during verification. Review mismatch details and re-upload if needed."
-    elif low_confidence or (doc_type != "photo" and not has_extracted_data):
+    elif warnings:
         verification_status = "needs_review"
         summary = "Low OCR confidence or incomplete extracted fields. Manual review is required."
     else:
@@ -319,5 +332,5 @@ def verify_extracted_document(
         "ocr_confidence": round(conf_ratio, 4),
         "confidence_score": round(conf_ratio * 100, 2),
         "detected_document_type": doc_type,
-        "document_type_confidence": 100.0 if has_extracted_data else 0.0,
+        "document_type_confidence": 0.0,
     }

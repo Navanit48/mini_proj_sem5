@@ -2,13 +2,14 @@
 AidFlow AI - FastAPI Application Entry Point
 """
 
+import httpx
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
 
 from app.config import get_settings
-from app.services.ocr_service import init_ocr_engine
 from app.routers import (
     analytics,
     applications,
@@ -31,7 +32,6 @@ async def lifespan(app: FastAPI):
     # Startup
     settings = get_settings()
     logger.info("%s v%s starting", settings.APP_NAME, settings.APP_VERSION)
-    init_ocr_engine()
     yield
     # Shutdown
     logger.info("%s shutting down", settings.APP_NAME)
@@ -49,6 +49,10 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
     )
+
+    @app.exception_handler(httpx.TransportError)
+    async def upstream_unavailable(_request, _error):
+        return JSONResponse(status_code=503, content={"detail": "Upstream service unavailable. Please retry."})
 
     # ─── CORS Middleware ───
     cors_origins = [origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()]

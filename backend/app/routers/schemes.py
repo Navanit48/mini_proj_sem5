@@ -81,7 +81,7 @@ async def search_schemes(
 async def get_scheme(scheme_id: str, user=Depends(get_current_user)):
     """Get single scheme by ID."""
     supabase = get_supabase_client()
-    response = supabase.table("schemes").select("*").eq("id", scheme_id).maybe_single().execute()
+    response = supabase.table("schemes").select("*").eq("id", scheme_id).eq("is_active", True).maybe_single().execute()
     scheme = safe_data(response)
 
     if not scheme:

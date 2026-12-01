@@ -220,22 +220,15 @@ const DocumentsPage = () => {
       });
       const created = uploadRes.data;
 
-      if (oldDocId) {
-        await api.delete(`/documents/${oldDocId}`).catch(() => {});
-        setDocuments((prev) => [
-          { ...created, status: 'processing', verification_status: 'pending' },
-          ...prev.filter((d) => d.id !== oldDocId),
-        ]);
-      } else {
-        setDocuments((prev) => [
-          { ...created, status: 'processing', verification_status: 'pending' },
-          ...prev,
-        ]);
-      }
-
+      setDocuments((prev) => [created, ...prev]);
       await api.post(`/documents/${created.id}/verify`);
+      if (oldDocId) {
+        await api.delete(`/documents/${oldDocId}`);
+      }
+      await fetchDocuments();
     } catch (error) {
-      setUploadError(error.response?.data?.detail || 'Upload failed. Please try again.');
+      setUploadError(error.response?.data?.detail || 'Upload or verification failed. Please try again.');
+      await fetchDocuments();
     } finally {
       setUploading(false);
       setReplacingDoc(null);
@@ -317,7 +310,7 @@ const DocumentsPage = () => {
       <div>
         <h1 className="text-2xl sm:text-[28px] font-bold text-foreground tracking-tight">Documents & Verification</h1>
         <p className="text-sm text-muted-foreground mt-1.5">
-          Upload JPG, PNG, or PDF documents (up to {MAX_SIZE_MB} MB) to extract fields with OCR + Groq and verify them against your profile.
+          Upload JPG, PNG, or PDF documents (up to {MAX_SIZE_MB} MB) for a preliminary profile comparison. When Groq is configured, extracted text including names, dates and income may be sent to Groq. Aadhaar numbers are masked first.
         </p>
       </div>
 

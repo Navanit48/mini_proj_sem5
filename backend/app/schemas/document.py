@@ -35,7 +35,8 @@ class OCRResultResponse(BaseModel):
     document_id: str
     raw_text: Optional[str] = None
     extracted_fields: Dict[str, Any] = Field(default_factory=dict)
-    confidence_score: float = 0.0
+    authenticity: Dict[str, Any] = Field(default_factory=dict)
+    confidence_score: Optional[float] = None
     processed_at: Optional[datetime] = None
     detected_document_type: Optional[str] = None
     document_type_confidence: Optional[float] = None

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import secrets
+from uuid import uuid4
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException
 
 from app.schemas.user import UserProfileUpdate
+from app.services.document_verifier import verify_extracted_document
 from app.services.required_documents import analyse_document_gap, get_required_documents
 from app.utils.ocr_compat import fetch_ocr_results_by_document_ids
 from app.utils.supabase_client import safe_data
@@ -112,8 +114,7 @@ def _load_owned_documents(supabase, user_id: str, document_ids: list[str]) -> li
     if not document_ids:
         return []
     response = supabase.table("documents").select(
-        "id,user_id,file_name,file_type,document_category,status,file_size_bytes,uploaded_at,"
-        "verification_status,validation_summary,mismatches,warnings"
+        "*"
     ).eq("user_id", user_id).in_("id", document_ids).execute()
     documents = response.data or []
     if len({doc["id"] for doc in documents}) != len(set(document_ids)):
@@ -136,8 +137,7 @@ def create_application_preview(
     scheme = _load_scheme(supabase, scheme_id)
     eligibility = _load_eligibility(supabase, user_id, scheme_id, eligibility_check_id)
     documents_response = supabase.table("documents").select(
-        "id,user_id,file_name,file_type,document_category,status,file_size_bytes,uploaded_at,"
-        "verification_status,validation_summary,mismatches,warnings"
+        "*"
     ).eq("user_id", user_id).order("uploaded_at", desc=True).execute()
     documents = documents_response.data or []
     docs_by_id = {doc["id"]: doc for doc in documents if doc.get("id")}
@@ -167,6 +167,7 @@ def submit_application(
     profile_overrides: dict[str, Any],
     document_ids: list[str],
     eligibility_check_id: str | None,
+    submission_id: str | None = None,
 ) -> dict[str, Any]:
     preview = create_application_preview(supabase, user_id, scheme_id, eligibility_check_id)
     try:
@@ -183,6 +184,8 @@ def submit_application(
     document_snapshots = []
     for document in documents:
         result = verification.get(document["id"], {})
+        if (result.get("authenticity") or {}).get("signal") == "mismatch":
+            raise HTTPException(status_code=422, detail="An attached document has conflicting authenticity evidence.")
         document_snapshots.append({
             "id": document["id"],
             "file_name": document["file_name"],
@@ -190,50 +193,46 @@ def submit_application(
             "document_category": document.get("document_category"),
             "status": document["status"],
             "uploaded_at": document.get("uploaded_at"),
-            "verification_status": result.get("verification_status"),
+            "verification_status": result.get("verification_status") or document.get("verification_status"),
             "confidence_score": result.get("confidence_score"),
             "extracted_fields": result.get("extracted_fields") or {},
             "validation_summary": result.get("validation_summary"),
             "mismatches": result.get("mismatches") or [],
         })
 
+    if not str(profile_snapshot.get("full_name") or "").strip() or not profile_snapshot.get("state"):
+        raise HTTPException(status_code=422, detail="Complete the applicant name and state.")
+    for doc in document_snapshots:
+        if (doc["document_category"] == "photo" and doc["file_type"] in {"image/jpeg", "image/png"}
+                and doc["status"] == "completed" and doc["verification_status"] == "needs_review"):
+            continue
+        if doc["status"] != "completed" or doc["verification_status"] not in {"verified", "preliminary_match"}:
+            raise HTTPException(status_code=422, detail="Attach only documents that passed preliminary verification.")
+        compared = verify_extracted_document(
+            doc["document_category"], doc["extracted_fields"], profile_snapshot, None
+        )
+        if compared["mismatch_details"] or any(
+            comparison["status"] == "missing_profile" for comparison in compared["field_results"].values()
+        ):
+            raise HTTPException(status_code=422, detail="Attached document conflicts with the application profile or has expired.")
+    gap = analyse_document_gap(preview["document_gap"]["requirements"], document_snapshots)
+    if gap["blocking"]:
+        raise HTTPException(status_code=422, detail="Required documents: " + ", ".join(gap["blocking"]))
+
     eligibility = preview["eligibility"]
     application_code = f"AF{datetime.now(timezone.utc).year}{secrets.token_hex(3).upper()}"
-    inserted = supabase.table("applications").insert({
-        "application_code": application_code,
-        "user_id": user_id,
-        "scheme_id": scheme_id,
-        "eligibility_check_id": eligibility.get("check_id"),
-        "status": "submitted",
-        "profile_snapshot": profile_snapshot,
-        "eligibility_snapshot": eligibility,
-    }).execute()
-    if not inserted.data:
-        raise HTTPException(status_code=500, detail="Could not create application package")
-    application = inserted.data[0]
-
+    package_id = submission_id or str(uuid4())
     try:
-        if document_snapshots:
-            supabase.table("application_documents").insert([
-                {
-                    "application_id": application["id"],
-                    "document_id": doc["id"],
-                    "document_snapshot": doc,
-                }
-                for doc in document_snapshots
-            ]).execute()
-        supabase.table("application_events").insert({
-            "application_id": application["id"],
-            "status": "submitted",
-            "description": "Your application package was saved in AidFlow for tracking.",
-            "progress": 10,
+        supabase.rpc("save_aidflow_package", {
+            "p_id": package_id, "p_owner": user_id, "p_scheme": scheme_id,
+            "p_check": eligibility.get("check_id"), "p_code": application_code,
+            "p_profile": profile_snapshot, "p_eligibility": eligibility, "p_documents": document_snapshots,
         }).execute()
-    except Exception:
-        supabase.table("applications").delete().eq("id", application["id"]).eq(
-            "user_id", user_id
-        ).execute()
+    except Exception as error:
+        if getattr(error, "code", None) in {"23505", "P0002"}:
+            raise HTTPException(status_code=409, detail="Conflicting submission. Reopen the application review.") from error
         raise
-    return application
+    return {"id": package_id}
 
 
 def advance_application(supabase, application_id: str, user_id: str) -> bool:
@@ -249,12 +248,9 @@ def advance_application(supabase, application_id: str, user_id: str) -> bool:
         next_status, progress, description = INTERNAL_STAGES[status]
     elif status == "ai_document_verification":
         links = supabase.table("application_documents").select(
-            "document_id"
+            "document_snapshot"
         ).eq("application_id", application_id).execute()
-        document_ids = [row["document_id"] for row in (links.data or []) if row.get("document_id")]
-        docs = _load_owned_documents(supabase, user_id, document_ids)
-        if any(doc.get("status") in {"uploaded", "processing"} for doc in docs):
-            return False
+        docs = [row["document_snapshot"] for row in links.data or []]
         next_status = "ready_for_government_submission"
         progress = 75
         description = (
@@ -268,7 +264,7 @@ def advance_application(supabase, application_id: str, user_id: str) -> bool:
             if gap["blocking"]:
                 description += " Still missing or unverified for this scheme: " + ", ".join(gap["blocking"]) + "."
             else:
-                description += " All mandatory documents for this scheme passed the preliminary check."
+                description += " All configured mandatory attachments are present. Photographs require visual review."
     else:
         return False
 
@@ -302,35 +298,28 @@ def _serialize_application(supabase, application: dict[str, Any], user_id: str) 
         "document_id,document_snapshot"
     ).eq("application_id", application["id"]).execute()
     links = links_response.data or []
-    document_ids = [row["document_id"] for row in links if row.get("document_id")]
-    live_documents = {
-        doc["id"]: doc for doc in _load_owned_documents(supabase, user_id, document_ids)
-    } if document_ids else {}
-    verifications = _verification_by_document(supabase, document_ids)
     documents = []
     for link in links:
         snapshot = link.get("document_snapshot") or {}
         doc_id = link.get("document_id")
-        current = live_documents.get(doc_id, {})
-        result = verifications.get(doc_id, {})
         documents.append({
             "id": doc_id or snapshot.get("id", "deleted-document"),
             "document_id": doc_id,
             "file_name": snapshot.get("file_name", "Document"),
             "document_category": snapshot.get("document_category"),
-            "status": current.get("status", snapshot.get("status", "deleted")),
-            "verification_status": result.get("verification_status", snapshot.get("verification_status")),
-            "confidence_score": result.get("confidence_score", snapshot.get("confidence_score")),
-            "extracted_fields": result.get("extracted_fields", snapshot.get("extracted_fields", {})),
+            "status": snapshot.get("status", "deleted"),
+            "verification_status": snapshot.get("verification_status"),
+            "confidence_score": snapshot.get("confidence_score"),
+            "extracted_fields": snapshot.get("extracted_fields", {}),
             "uploaded_at": snapshot.get("uploaded_at"),
         })
 
-    scheme_response = supabase.table("schemes").select("id,name").eq(
+    scheme_response = supabase.table("schemes").select("id,name,application_url").eq(
         "id", application["scheme_id"]
     ).maybe_single().execute()
     scheme_data = safe_data(scheme_response)
     events_response = supabase.table("application_events").select(
-        "status,description,progress,occurred_at"
+        "status,description,progress,occurred_at,source"
     ).eq("application_id", application["id"]).order("occurred_at").execute()
     events = sorted(
         events_response.data or [],
@@ -339,6 +328,7 @@ def _serialize_application(supabase, application: dict[str, Any], user_id: str) 
     progress = events[-1]["progress"] if events else 0
     return {
         **application,
+        "application_url": (scheme_data or {}).get("application_url"),
         "scheme_name": (scheme_data or {}).get("name", "Scheme"),
         "progress": progress,
         "documents": documents,
@@ -378,13 +368,16 @@ def _pending_external_stages(status: str) -> list[dict[str, Any]]:
     return stages
 
 
-def list_applications(supabase, user_id: str) -> list[dict[str, Any]]:
+def list_applications(supabase, user_id: str, limit: int = 30) -> list[dict[str, Any]]:
     response = supabase.table("applications").select("*").eq(
         "user_id", user_id
-    ).order("submitted_at", desc=True).limit(30).execute()
+    ).order("submitted_at", desc=True).limit(limit).execute()
     applications = response.data or []
     serialized = []
     for application in applications:
+        if application["status"] not in {*INTERNAL_STAGES, "ai_document_verification"}:
+            serialized.append(_serialize_application(supabase, application, user_id))
+            continue
         progress_application_workflow(supabase, application["id"], user_id)
         refreshed = supabase.table("applications").select("*").eq(
             "id", application["id"]

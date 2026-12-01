@@ -22,7 +22,9 @@ export function AuthProvider({ children }) {
       return;
     }
 
+    let revision = 0;
     const applySession = async (activeSession) => {
+      const request = ++revision;
       setSession(activeSession);
       if (!activeSession) {
         setUser(null);
@@ -34,16 +36,17 @@ export function AuthProvider({ children }) {
       window.__AIDFLOW_TOKEN__ = activeSession.access_token;
       try {
         const { data } = await api.get('/auth/me');
+        if (request !== revision) return;
         setUser({ ...activeSession.user, profile: data.profile, role: data.role });
-      } catch {
-        setUser(null);
-        setTimeout(() => supabase.auth.signOut(), 0);
+      } catch (error) {
+        if (request !== revision) return;
+        setUser(error.response?.status === 401 ? null : { ...activeSession.user, profile: null });
       } finally {
-        setLoading(false);
+        if (request === revision) setLoading(false);
       }
     };
 
-    supabase.auth.getSession().then(({ data: { session } }) => applySession(session));
+    // INITIAL_SESSION is delivered by the auth subscription.
 
     // Listen for changes on auth state
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -54,7 +57,7 @@ export function AuthProvider({ children }) {
     const handleUnauthorized = async () => {
       // Attempt to refresh or logout
       const { data, error } = await supabase.auth.refreshSession();
-      if (error || !data.session) {
+      if ((!error && !data.session) || [400, 401, 403].includes(error?.status)) {
         await supabase.auth.signOut({ scope: 'local' });
       }
     };
@@ -62,6 +65,7 @@ export function AuthProvider({ children }) {
     window.addEventListener('aidflow:unauthorized', handleUnauthorized);
 
     return () => {
+      revision++;
       subscription.unsubscribe();
       window.removeEventListener('aidflow:unauthorized', handleUnauthorized);
     };

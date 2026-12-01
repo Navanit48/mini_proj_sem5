@@ -52,7 +52,7 @@ def get_signed_url(storage_path: str, expires_in: int = 3600) -> str:
         )
         return response.get("signedURL") or response.get("signedUrl", "")
     except Exception as exc:
-        logger.warning("Could not create signed URL for %s: %s", storage_path, exc)
+        logger.warning("Could not create signed URL (%s)", type(exc).__name__)
         return ""
 
 
@@ -65,7 +65,7 @@ def delete_file(storage_path: str) -> bool:
         supabase.storage.from_(BUCKET_NAME).remove([storage_path])
         return True
     except Exception as exc:
-        logger.warning("Could not delete storage file %s: %s", storage_path, exc)
+        logger.warning("Storage deletion failed (%s)", type(exc).__name__)
         return False
 
 

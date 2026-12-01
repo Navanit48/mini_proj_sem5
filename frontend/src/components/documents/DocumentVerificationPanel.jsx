@@ -3,12 +3,12 @@ import { cn } from '../../lib/utils';
 
 export const VERIFICATION_BADGES = {
   verified: {
-    label: 'Verified',
+    label: 'Profile match',
     icon: CheckCircle2,
     className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
   },
   preliminary_match: {
-    label: 'Verified',
+    label: 'Profile match',
     icon: CheckCircle2,
     className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
   },
@@ -98,7 +98,7 @@ const DocumentVerificationPanel = ({ document }) => {
 
   const rawConfidence = document.ocr_confidence !== null && document.ocr_confidence !== undefined
     ? Number(document.ocr_confidence)
-    : (result?.confidence_score !== undefined ? Number(result.confidence_score) / 100 : null);
+    : (result?.confidence_score != null ? Number(result.confidence_score) / 100 : null);
   const confidencePct = rawConfidence !== null && !Number.isNaN(rawConfidence)
     ? Math.round((rawConfidence > 1 ? rawConfidence / 100 : rawConfidence) * 100)
     : null;

@@ -112,7 +112,7 @@ async def check_eligibility(data: EligibilityCheckRequest, user=Depends(get_curr
         profile[field] = value
 
     rules_response = supabase.table("scheme_rules").select(
-        "scheme_id,rule_definition,schemes(id,name,benefits_summary,deadline,application_url,category)"
+        "scheme_id,rule_definition,schemes(id,name,is_active,benefits_summary,deadline,application_url,category)"
     ).eq("is_active", True).execute()
     results = evaluate_eligibility(profile, rules_response.data or [])
     scheme_data = {

@@ -12,6 +12,7 @@ const API_BASE_URL = pageIsRemote && (!configuredApiHost || localHosts.has(confi
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 90000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -33,7 +34,14 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    if (error.response && error.response.status === 401) {
+    const detail = error.response?.data?.detail;
+    if (Array.isArray(detail)) {
+      error.response.data.detail = detail.map(issue => {
+        const field = (issue.loc || []).filter(part => part !== 'body').join('.');
+        return [field, issue.msg].filter(Boolean).join(' — ');
+      }).join(' ');
+    }
+    if (error.response?.status === 401 && error.config?.headers?.Authorization && !error.config.url.startsWith('/auth/')) {
       window.dispatchEvent(new Event('aidflow:unauthorized'));
     }
     return Promise.reject(error);

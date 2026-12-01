@@ -6,6 +6,7 @@ Every endpoint requires the shared secret in the `x-n8n-secret` header.
 """
 
 import hmac
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status, Header, Query
 from pydantic import BaseModel, Field
@@ -79,6 +80,8 @@ async def n8n_reminder_sent(
 # ─── Status updates ─────────────────────────────────────────────────────────
 
 class StatusUpdatePayload(BaseModel):
+    event_id: str | None = Field(default=None, min_length=1, max_length=300)
+    occurred_at: datetime | None = None
     user_id: str
     scheme_id: str
     new_status: str
@@ -122,21 +125,23 @@ async def n8n_status_update(
                     acknowledgement_number=payload.acknowledgement_number,
                     note=payload.note,
                     source="n8n",
+                    event_key=payload.event_id,
+                    occurred_at=payload.occurred_at,
                 )
                 applied, application_id = True, result["application_id"]
             except HTTPException as error:
                 # n8n should not retry a transition that can never succeed.
                 reason = str(error.detail)
 
-    if not applied:
+    if not applied and payload.new_status not in EXTERNAL_STATUSES:
         scheme_response = supabase.table("schemes").select("name").eq("id", payload.scheme_id).maybe_single().execute()
         scheme_data = safe_data(scheme_response)
         scheme_name = scheme_data["name"] if scheme_data else "a scheme"
         supabase.table("notifications").insert({
             "user_id": payload.user_id,
             "type": "status_update",
-            "title": "Application Status Update",
-            "message": f"Your application status for {scheme_name} has changed to: {payload.new_status}",
+            "title": "Unapplied status message",
+            "message": f"Incoming message for {scheme_name} requires review. No status change was recorded.",
             "metadata": {"scheme_id": payload.scheme_id, "status": payload.new_status},
             "is_read": False,
         }).execute()
@@ -145,6 +150,8 @@ async def n8n_status_update(
 
 
 class ParseStatusPayload(BaseModel):
+    event_id: str | None = Field(default=None, min_length=1, max_length=300)
+    occurred_at: datetime | None = None
     text: str = Field(min_length=1, max_length=20000)
     subject: str | None = Field(default=None, max_length=500)
     user_id: str | None = None
@@ -179,14 +186,21 @@ async def n8n_parse_status(
         result["reason"] = "No matching application found"
         return result
 
+    sandbox = (payload.subject or "").strip() == "[AidFlow sandbox]"
+    if sandbox and (parsed["status"] != "under_government_review" or
+                    application.get("acknowledgement_number") != "DEMO-" + application["application_code"]):
+        result["reason"] = "Sandbox events require the matching demo reference and under-review status."
+        return result
     try:
         applied = apply_external_status(
             supabase,
             application["id"],
             parsed["status"],
             acknowledgement_number=parsed["acknowledgement_number"],
-            note=f"Detected from message: \"{parsed['matched_phrase']}\"",
+            note="Sandbox test event (synthetic status)" if sandbox else f"Detected from message: \"{parsed['matched_phrase']}\"",
             source="n8n",
+            event_key=payload.event_id,
+            occurred_at=payload.occurred_at,
         )
     except HTTPException as error:
         result["reason"] = str(error.detail)

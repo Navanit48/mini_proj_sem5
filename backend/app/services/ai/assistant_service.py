@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 
+from app.services.ai.deterministic_provider import DeterministicAssistantProvider
 from app.services.ai.groq_provider import GroqAssistantProvider
 from app.services.ai.provider import AssistantProvider
 from app.services.ai_recommendation import get_recommendation_provider
@@ -116,7 +117,22 @@ class AssistantService:
         clean_question = question.strip()
         context = self.load_context(user_id)
         context["history"] = self.get_conversation(user_id, conversation_id)
-        generated = self.provider.generate_response(clean_question, context)
+        if any(term in clean_question.casefold() for term in ("application status", "my application", "track my", "tracking id", "been approved", "been rejected")):
+            rows = self.supabase.table("applications").select(
+                "application_code,status,acknowledgement_number"
+            ).eq("user_id", user_id).order("submitted_at", desc=True).limit(10).execute().data or []
+            lines = []
+            for row in rows:
+                label = "Sandbox" if str(row.get("acknowledgement_number") or "").startswith("DEMO-") else "Recorded status"
+                lines.append(f"{row['application_code']} — {label}: {row['status'].replace('_', ' ')}")
+            generated = {
+                "content": "\n\n".join(lines) or "You have no saved AidFlow application packages.",
+                "actions": [{"label": "View applications", "href": "/applications", "external": False}],
+            }
+        elif any(term in clean_question.casefold() for term in ("eligib", "qualify", "qualifies", "income limit", "age limit")):
+            generated = DeterministicAssistantProvider().generate_response(clean_question, context)
+        else:
+            generated = self.provider.generate_response(clean_question, context)
         metadata = {
             "scheme_cards": generated.get("scheme_cards", []),
             "actions": generated.get("actions", []),

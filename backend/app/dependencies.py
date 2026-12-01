@@ -3,6 +3,8 @@ AidFlow AI - Shared Dependencies (Dependency Injection)
 Provides: database sessions, authenticated user extraction, admin guards.
 """
 
+import httpx
+from supabase_auth.errors import AuthRetryableError
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.utils.supabase_client import get_supabase_anon_client, get_supabase_client, safe_data
@@ -30,6 +32,8 @@ async def get_current_user(
         return user_response.user
     except HTTPException:
         raise
+    except (httpx.TransportError, OSError, AuthRetryableError):
+        raise HTTPException(status_code=503, detail="Supabase Auth is unavailable")
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

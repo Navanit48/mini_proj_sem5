@@ -7,7 +7,7 @@ const ApplicationCard = ({ application }) => (
   <article className="rounded-2xl border border-border/60 bg-card p-5">
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-xs text-muted-foreground">{application.application_code}</p>
+        <p className="text-xs text-muted-foreground">{application.application_code}{application.acknowledgement_number === `DEMO-${application.application_code}` && " · Sandbox"}</p>
         <h3 className="mt-1 truncate text-base font-semibold text-foreground">{application.scheme_name}</h3>
       </div>
       <span className={cn(

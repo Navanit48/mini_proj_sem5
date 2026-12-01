@@ -6,7 +6,7 @@ Handles registration, login, logout, and token refresh via Supabase Auth.
 import logging
 
 import httpx
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Body
 from fastapi.security import HTTPAuthorizationCredentials
 from supabase_auth.errors import AuthError, AuthRetryableError
 from app.schemas.user import UserRegister, UserLogin, AuthResponse, UserProfileUpdate, UserProfileResponse
@@ -32,24 +32,18 @@ async def register(data: UserRegister):
     stage = "Supabase client initialization"
     try:
         auth_client = get_supabase_anon_client()
-        supabase = get_supabase_client()
         stage = "Supabase Auth sign_up"
         response = auth_client.auth.sign_up({
             "email": data.email,
             "password": data.password,
+            "options": {"data": {"full_name": data.full_name}},
         })
 
         if not response.user:
             logger.error("Registration returned no Supabase Auth user")
             raise HTTPException(status_code=400, detail="Registration failed")
 
-        # Create user profile in our database
-        stage = "user_profiles upsert"
-        supabase.table("user_profiles").upsert({
-            "user_id": response.user.id,
-            "full_name": data.full_name,
-        }, on_conflict="user_id").execute()
-
+        # Only a confirmed session proves ownership. /me initializes the profile.
         return AuthResponse(
             access_token=response.session.access_token if response.session else None,
             refresh_token=response.session.refresh_token if response.session else None,
@@ -59,10 +53,10 @@ async def register(data: UserRegister):
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("Registration failed during %s", stage)
+        logger.warning("Registration failed during %s (%s)", stage, type(e).__name__)
         if _is_connection_error(e):
             raise HTTPException(status_code=503, detail=_SUPABASE_UNREACHABLE_DETAIL) from e
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=400, detail="Registration could not be completed. Check your email and password.") from e
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -90,7 +84,7 @@ async def login(data: UserLogin):
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("Login failed")
+        logger.info("Login failed (%s)", type(e).__name__)
         if _is_connection_error(e):
             raise HTTPException(status_code=503, detail=_SUPABASE_UNREACHABLE_DETAIL) from e
         if isinstance(e, AuthError):
@@ -112,7 +106,7 @@ async def logout(
 
 
 @router.post("/refresh", response_model=AuthResponse)
-async def refresh_token(refresh_token: str):
+async def refresh_token(refresh_token: str = Body(embed=True)):
     """Refresh access token."""
     try:
         supabase = get_supabase_anon_client()
@@ -125,7 +119,7 @@ async def refresh_token(refresh_token: str):
             email=response.user.email,
         )
     except Exception as e:
-        raise HTTPException(status_code=401, detail=str(e))
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
 
 @router.get("/me")

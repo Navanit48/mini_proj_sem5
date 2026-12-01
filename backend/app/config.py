@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     PADDLE_USE_GPU: bool = False
     PADDLE_LANG: str = "en"
     OCR_MIN_CONFIDENCE: float = 0.80
+    PDF_TRUST_ROOTS_FILE: str = ""
 
     # ─── n8n ───
     N8N_WEBHOOK_SECRET: str = ""

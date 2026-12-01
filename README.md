@@ -2,6 +2,8 @@
 
 AidFlow AI helps people discover Indian government welfare schemes, check their eligibility, and organize application tasks. The MVP combines a React frontend, FastAPI backend, and Supabase for authentication, PostgreSQL data, and document storage.
 
+For the tested college review workflow, startup commands, and synthetic fixtures, see [FINAL_REVIEW_DEMO.md](FINAL_REVIEW_DEMO.md). The [audit report](AUDIT_REPORT.md) records live results and remaining limitations.
+
 ## Features
 
 - Supabase registration, login, session persistence, logout, and protected routes.
@@ -9,12 +11,12 @@ AidFlow AI helps people discover Indian government welfare schemes, check their 
 - Scheme discovery with search, category filters, eligibility and benefit summaries, deadlines, and official links.
 - Rule-based eligibility checks with saved history and deterministic recommendations.
 - Scheme checklists with saved progress.
-- PDF/JPEG upload, document listing, and deletion through Supabase Storage.
+- PDF/JPEG/PNG upload, document listing, and deletion through Supabase Storage.
 - Local OCR and AI Preliminary Verification with extracted fields, profile comparisons, confidence, warnings, and mismatch review.
 - Pre-filled AidFlow application packages with IDs, saved snapshots, and an in-app preparation timeline.
 - Per-scheme required documents with a gap analysis (missing, processing, needs review, expired, ready).
 - Authenticity signals: a QR code on a document is compared with its printed name and date of birth, and signed PDFs are checked for tampering. These are preliminary signals, not government verification.
-- Status tracking after submission: submitted (with acknowledgement number), under review, query raised, approved, rejected. The user can record a status, or n8n can read the department's email and record it.
+- Status tracking after submission: submitted (with acknowledgement number), under review, query raised, approved, rejected. The user can record a status, or a configured n8n source can forward an authenticated update. The IMAP trigger ships disabled.
 - Eligibility rules for all 12 seeded schemes, each criterion shown with a pass or fail reason.
 - Personal analytics based on saved eligibility, document, and checklist data.
 - Deterministic assistant with scheme explanations, saved conversation history, and profile-aware answers.
@@ -61,7 +63,7 @@ The frontend calls FastAPI under `/api/v1`. The backend verifies Supabase Auth t
 
 Requirements: Node.js/npm, Python 3.10+, and a Supabase project.
 
-Apply the SQL files in `supabase/migrations/` in order for a fresh database. For an existing database, apply only migrations not yet run. The latest migration adds preliminary verification fields to `ocr_results` and creates application, linked-document snapshot, and status-event tables with owner-scoped RLS.
+Apply the SQL files in `supabase/migrations/` in order for a fresh database. For an existing database, apply only migrations not yet run. The December review migrations restore notifications, restrict direct client writes and add transactional package and event writes.
 
 Create `frontend/.env`:
 
@@ -82,8 +84,8 @@ GROQ_API_KEY=<optional>
 GROQ_MODEL=llama-3.3-70b-versatile
 PADDLE_USE_GPU=false
 PADDLE_LANG=en
-MAX_UPLOAD_SIZE_MB=10
-ALLOWED_FILE_TYPES=image/jpeg,application/pdf
+MAX_UPLOAD_SIZE_MB=5
+ALLOWED_FILE_TYPES=image/jpeg,image/png,application/pdf
 N8N_WEBHOOK_SECRET=<optional-webhook-secret>
 ```
 

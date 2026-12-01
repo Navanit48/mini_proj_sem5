@@ -181,6 +181,9 @@ def check_pdf_signature(file_bytes: bytes) -> dict[str, Any]:
     try:
         from pyhanko.pdf_utils.reader import PdfFileReader
         from pyhanko.sign.validation import validate_pdf_signature
+        from pyhanko.keys import load_certs_from_pemder
+        from pyhanko_certvalidator import ValidationContext
+        from app.config import get_settings
     except ImportError:
         return {"status": "not_checked", "details": ["pyHanko is not installed, so PDF signatures were not checked."]}
 
@@ -197,25 +200,28 @@ def check_pdf_signature(file_bytes: bytes) -> dict[str, Any]:
     results = []
     for signature in signatures:
         try:
-            status = validate_pdf_signature(signature)
+            roots_file = get_settings().PDF_TRUST_ROOTS_FILE
+            roots = list(load_certs_from_pemder([roots_file])) if roots_file else []
+            context = ValidationContext(trust_roots=roots, allow_fetching=False)
+            status = validate_pdf_signature(signature, signer_validation_context=context)
             signer = None
             try:
                 signer = signature.signer_cert.subject.human_friendly
             except Exception:
                 pass
             results.append({
-                "intact": bool(status.intact and status.valid),
+                "intact": bool(status.intact and status.valid and getattr(status.coverage, "name", "") == "ENTIRE_FILE"),
                 "trusted": bool(getattr(status, "trusted", False)),
                 "signer": signer,
             })
         except Exception as exc:
             logger.warning("PDF signature validation failed (%s)", type(exc).__name__)
-            results.append({"intact": False, "trusted": False, "signer": None})
+            return {"status": "not_checked", "details": ["The signature validator could not complete its checks."]}
 
     if all(item["intact"] for item in results):
         details = ["Digital signature is intact: the document has not changed since it was signed."]
         if not all(item["trusted"] for item in results):
-            details.append("The signer's certificate was not checked against a trusted root.")
+            return {"status": "untrusted", "details": ["Signed bytes are intact. Certificate trust could not be established."]}
         return {"status": "valid", "signers": [r["signer"] for r in results if r["signer"]], "details": details}
     return {"status": "invalid", "details": ["A digital signature failed validation. The file may have been altered after signing."]}
 

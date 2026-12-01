@@ -35,7 +35,7 @@ def test_everything_missing():
 
 
 def test_complete_when_all_mandatory_documents_ready():
-    docs = [_doc("aadhaar"), _doc("income_certificate"), _doc("bank_passbook")]
+    docs = [_doc("aadhaar"), _doc("income_certificate", fields={"issue_date": "2026-08-01"}), _doc("bank_passbook")]
     gap = analyse_document_gap(REQUIREMENTS, docs, today=TODAY)
     assert gap["complete"] is True
     assert gap["completeness_percent"] == 100

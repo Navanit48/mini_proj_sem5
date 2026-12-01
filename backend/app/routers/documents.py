@@ -3,6 +3,8 @@ AidFlow AI - Documents Router
 File upload, listing, verification status, and deletion.
 """
 
+from datetime import datetime, timezone, timedelta
+
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 
 from app.config import get_settings
@@ -15,6 +17,7 @@ from app.schemas.document import (
     DocumentStatusResponse,
 )
 from app.services.ocr_service import process_document_ocr
+from app.services.ocr_worker import extract_in_worker
 from app.utils.ocr_compat import (
     fetch_ocr_result_for_document,
     fetch_ocr_results_by_document_ids,
@@ -29,6 +32,30 @@ router = APIRouter()
 DOC_TYPE_ALIASES = {
     "passport_photo": "photo",
 }
+
+
+def _owned_path(doc, user_id):
+    path = str(doc.get("storage_path") or "")
+    parts = path.split("/")
+    if len(parts) < 2 or parts[0] != str(user_id) or any(p in {"", ".", ".."} for p in parts):
+        return None
+    return path
+
+
+def _expire_interrupted_job(supabase, doc):
+    if doc["status"] not in {"pending", "processing"}:
+        return doc
+    stamp = doc.get("verification_started_at")
+    started = stamp or doc.get("uploaded_at")
+    if started and datetime.now(timezone.utc) - datetime.fromisoformat(str(started).replace("Z", "+00:00")) < timedelta(minutes=15):
+        return doc
+    query = supabase.table("documents").update({
+        "status": "failed", "verification_status": "needs_review",
+        "validation_summary": "Verification timed out. Re-verify the document to retry.",
+    }).eq("id", doc["id"]).eq("user_id", doc["user_id"]).eq("status", doc["status"])
+    query = query.eq("verification_started_at", stamp) if stamp else query.is_("verification_started_at", "null")
+    rows = query.execute().data or []
+    return rows[0] if rows else doc
 
 
 def _resolve_doc_type(doc_type: str | None, document_category: str | None) -> str:
@@ -79,7 +106,7 @@ async def upload_document(
 ):
     """Upload a JPG, PNG, or PDF document (max 5 MB) with status pending."""
     resolved_doc_type = _resolve_doc_type(doc_type, document_category)
-    file_bytes = await file.read()
+    file_bytes = await file.read(get_settings().MAX_UPLOAD_SIZE_MB * 1024 * 1024 + 1)
     content_type = _validate_upload_file(file, file_bytes)
 
     storage_path = upload_file(user.id, file_bytes, content_type)
@@ -91,7 +118,7 @@ async def upload_document(
         "storage_path": storage_path,
         "doc_type": resolved_doc_type,
         "document_category": resolved_doc_type,
-        "status": "pending",
+        "status": "uploaded",
         "verification_status": "pending",
         "file_size_bytes": len(file_bytes),
     }
@@ -140,7 +167,7 @@ async def list_documents(user=Depends(get_current_user)):
 
     docs = []
     for doc in raw_documents:
-        doc["signed_url"] = get_signed_url(doc["storage_path"])
+        doc["signed_url"] = get_signed_url(_owned_path(doc, user.id))
         docs.append(normalize_document_row(doc, verification_by_document.get(doc["id"])))
 
     return DocumentListResponse(documents=docs, total=len(docs))
@@ -158,7 +185,7 @@ async def get_document(document_id: str, user=Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Document not found")
 
     doc = response.data[0]
-    doc["signed_url"] = get_signed_url(doc["storage_path"])
+    doc["signed_url"] = get_signed_url(_owned_path(doc, user.id))
     verification = fetch_ocr_result_for_document(supabase, document_id, doc)
     normalized = normalize_document_row(doc, verification)
     return DocumentDetailResponse(document=normalized, verification=verification)
@@ -175,9 +202,10 @@ async def get_document_status(document_id: str, user=Depends(get_current_user)):
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    doc = _expire_interrupted_job(supabase, doc)
     verification = fetch_ocr_result_for_document(supabase, document_id, doc)
     normalized = normalize_document_row(doc, verification)
-    normalized["signed_url"] = get_signed_url(doc["storage_path"])
+    normalized["signed_url"] = get_signed_url(_owned_path(doc, user.id))
     return DocumentStatusResponse(**normalized)
 
 
@@ -196,35 +224,33 @@ async def verify_document_again(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    try:
-        supabase.table("documents").update({
-            "status": "processing",
-            "verification_status": "pending",
-        }).eq("id", document_id).eq("user_id", user.id).execute()
-    except Exception as error:
-        if (
-            not is_missing_column_error(error)
-            and "23514" not in str(error)
-            and "check constraint" not in str(error)
-        ):
-            raise
-        supabase.table("documents").update({"status": "processing"}).eq(
-            "id", document_id
-        ).eq("user_id", user.id).execute()
-
+    storage_path = _owned_path(doc, user.id)
+    if not storage_path:
+        raise HTTPException(status_code=409, detail="Invalid stored document path. Upload a new copy.")
+    doc = _expire_interrupted_job(supabase, doc)
+    if doc["status"] == "processing":
+        return {"document_id": document_id, "status": "processing", "verification_status": "pending"}
+    started = datetime.now(timezone.utc).isoformat()
+    claimed = supabase.table("documents").update({
+        "status": "processing", "verification_status": "needs_review", "verification_started_at": started,
+    }).eq("id", document_id).eq("user_id", user.id).eq("status", doc["status"]).execute()
+    if not claimed.data:
+        raise HTTPException(status_code=409, detail="Verification state changed. Refresh the document.")
     doc_type = doc.get("doc_type") or doc.get("document_category") or "aadhaar"
     background_tasks.add_task(
         process_document_ocr,
         document_id,
         user.id,
-        doc["storage_path"],
+        storage_path,
         doc["file_type"],
         doc_type,
+        started,
+        extract_in_worker,
     )
     return {
         "document_id": document_id,
         "status": "processing",
-        "verification_status": doc.get("verification_status") or "pending",
+        "verification_status": "pending",
     }
 
 
@@ -240,7 +266,9 @@ async def delete_document(document_id: str, user=Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Document not found")
 
     doc = response.data[0]
-    delete_file(doc["storage_path"])
+    storage_path = _owned_path(doc, user.id)
+    if storage_path and not delete_file(storage_path):
+        raise HTTPException(status_code=503, detail="Storage deletion failed. Please retry.")
     supabase.table("documents").delete().eq("id", document_id).eq(
         "user_id", user.id
     ).execute()

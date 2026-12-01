@@ -3,6 +3,7 @@ import { cn } from '../../lib/utils';
 
 const STATUS_STYLES = {
   ready: { label: 'Ready', icon: CheckCircle2, className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' },
+  manual_photo: { label: 'Visual review', icon: FileWarning, className: 'border-amber-500/30 text-amber-300' },
   processing: { label: 'Reading…', icon: Clock3, className: 'border-sky-500/30 bg-sky-500/10 text-sky-300' },
   needs_review: { label: 'Needs review', icon: FileWarning, className: 'border-amber-500/30 bg-amber-500/10 text-amber-300' },
   expired: { label: 'Too old', icon: FileWarning, className: 'border-amber-500/30 bg-amber-500/10 text-amber-300' },
@@ -16,14 +17,15 @@ const RequiredDocumentsPanel = ({ gap }) => {
   return (
     <section className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6" aria-labelledby="required-docs-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="required-docs-heading" className="font-semibold text-foreground">Documents this scheme needs</h2>
+        <h2 id="required-docs-heading" className="font-semibold text-foreground">AidFlow document checklist</h2>
         <span className={cn(
           'rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
           gap.complete ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-300',
         )}>
-          {gap.completeness_percent}% of required documents ready
+          {gap.completeness_percent}% of required attachments available
         </span>
       </div>
+      <p className="mt-2 text-xs text-muted-foreground">Illustrative requirements. Confirm the current list on the official scheme portal.</p>
       <ul className="mt-4 space-y-2">
         {gap.requirements.map((item) => {
           const style = STATUS_STYLES[item.status] || STATUS_STYLES.missing;
@@ -51,7 +53,6 @@ const RequiredDocumentsPanel = ({ gap }) => {
           Still needed: {gap.blocking.join(', ')}. Upload or fix these on the Documents page before submitting on the official portal.
         </p>
       )}
-      <p className="mt-3 text-[11px] text-muted-foreground">Based on AidFlow's default list for this scheme. Confirm the exact list on the official portal.</p>
     </section>
   );
 };

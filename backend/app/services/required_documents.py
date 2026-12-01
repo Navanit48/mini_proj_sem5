@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from calendar import monthrange
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -16,10 +17,9 @@ DOC_TYPE_LABELS = {
 }
 
 # Extracted-field names that hold the date a document was issued.
-ISSUE_DATE_FIELDS = ("issue_date", "issued_on", "date_of_issue")
+ISSUE_DATE_FIELDS = ("issue_date", "issued_on", "issued_date", "date_of_issue")
 
 OK_VERIFICATION = {"verified", "preliminary_match"}
-BAD_VERIFICATION = {"mismatch", "unreadable"}
 
 
 def get_required_documents(supabase, scheme_id: str) -> list[dict[str, Any]]:
@@ -37,7 +37,7 @@ def build_document_gap(supabase, user_id: str, scheme_id: str) -> dict[str, Any]
     from app.utils.ocr_compat import fetch_ocr_results_by_document_ids
 
     documents = supabase.table("documents").select(
-        "id,doc_type,document_category,status,verification_status,validation_summary,uploaded_at"
+        "*"
     ).eq("user_id", user_id).order("uploaded_at", desc=True).execute().data or []
     verifications = fetch_ocr_results_by_document_ids(
         supabase, [doc["id"] for doc in documents], {doc["id"]: doc for doc in documents}
@@ -47,8 +47,10 @@ def build_document_gap(supabase, user_id: str, scheme_id: str) -> dict[str, Any]
     return analyse_document_gap(get_required_documents(supabase, scheme_id), documents)
 
 
-def _months_between(earlier: date, later: date) -> int:
-    return (later.year - earlier.year) * 12 + (later.month - earlier.month) - (1 if later.day < earlier.day else 0)
+def _valid_through(issued: date, months: int) -> date:
+    year, month = divmod(issued.year * 12 + issued.month - 1 + months, 12)
+    month += 1
+    return date(year, month, min(issued.day, monthrange(year, month)[1]))
 
 
 def _document_issue_date(document: dict[str, Any]) -> date | None:
@@ -68,14 +70,27 @@ def _doc_verification(document: dict[str, Any]) -> str | None:
     return document.get("verification_status") or (document.get("verification") or {}).get("verification_status")
 
 
-def _rank(document: dict[str, Any]) -> int:
-    """Prefer documents that are processed and verified when several share a type."""
-    verification = _doc_verification(document)
-    if verification in OK_VERIFICATION:
-        return 3
-    if document.get("status") == "completed" and verification not in BAD_VERIFICATION:
-        return 2
-    return 1
+def _candidate_status(doc, max_age, today):
+    fields = doc.get("extracted_fields") or (doc.get("verification") or {}).get("extracted_fields") or {}
+    expiry = _parse_date(fields.get("valid_till"))
+    issued = _document_issue_date(doc)
+    if ((doc.get("verification") or {}).get("authenticity") or {}).get("signal") == "mismatch":
+        return "needs_review", "A document authenticity check requires review."
+    if doc.get("status") in {"uploaded", "processing", "pending"}:
+        return "processing", "Document is still being read."
+    if expiry and expiry < today:
+        return "expired", f"Document expired on {expiry.isoformat()}."
+    if max_age and issued and today > _valid_through(issued, int(max_age)):
+        return "expired", f"This scheme expects a document no older than {max_age} months."
+    if max_age and (not issued or issued > today):
+        return "needs_review", "A valid issue date is required for this scheme."
+    if (_doc_category(doc) == "photo" and doc.get("status") == "completed"
+            and doc.get("file_type") in {"image/jpeg", "image/png"}
+            and _doc_verification(doc) == "needs_review"):
+        return "manual_photo", "Photograph attached for visual review. Identity has not been checked."
+    if doc.get("status") == "completed" and _doc_verification(doc) in OK_VERIFICATION:
+        return "ready", "Passed the preliminary AidFlow check."
+    return "needs_review", doc.get("validation_summary") or "The preliminary check did not pass."
 
 
 def analyse_document_gap(
@@ -102,25 +117,16 @@ def analyse_document_gap(
     items: list[dict[str, Any]] = []
     for requirement in requirements:
         doc_type = requirement["doc_type"]
-        candidates = sorted(by_type.get(doc_type, []), key=_rank, reverse=True)
-        best = candidates[0] if candidates else None
+        max_age = requirement.get("max_age_months")
+        best = None
         status = "missing"
         reason = f"No {DOC_TYPE_LABELS.get(doc_type, doc_type)} uploaded yet."
-        max_age = requirement.get("max_age_months")
-
-        if best:
-            verification = _doc_verification(best)
-            issue_date = _document_issue_date(best)
-            if best.get("status") in {"uploaded", "processing", "pending"}:
-                status, reason = "processing", "Document is still being read."
-            elif max_age and issue_date and _months_between(issue_date, today) > int(max_age):
-                status = "expired"
-                reason = f"Issued {issue_date.isoformat()}; this scheme expects a document no older than {max_age} months."
-            elif verification in OK_VERIFICATION:
-                status, reason = "ready", "Passed the preliminary AidFlow check."
-            else:
-                status = "needs_review"
-                reason = (best.get("validation_summary") or "The preliminary check did not pass. Review or re-upload.")
+        for candidate in by_type.get(doc_type, []):
+            candidate_status, candidate_reason = _candidate_status(candidate, max_age, today)
+            if best is None or candidate_status in {"ready", "manual_photo"}:
+                best, status, reason = candidate, candidate_status, candidate_reason
+            if status in {"ready", "manual_photo"}:
+                break
         items.append({
             "doc_type": doc_type,
             "label": DOC_TYPE_LABELS.get(doc_type, doc_type.replace("_", " ").title()),
@@ -134,8 +140,8 @@ def analyse_document_gap(
         })
 
     mandatory = [item for item in items if item["is_mandatory"]]
-    ready_mandatory = [item for item in mandatory if item["status"] == "ready"]
-    blocking = [item for item in mandatory if item["status"] != "ready"]
+    ready_mandatory = [item for item in mandatory if item["status"] in {"ready", "manual_photo"}]
+    blocking = [item for item in mandatory if item["status"] not in {"ready", "manual_photo"}]
     completeness = round(len(ready_mandatory) / len(mandatory) * 100) if mandatory else 100
     return {
         "requirements": items,

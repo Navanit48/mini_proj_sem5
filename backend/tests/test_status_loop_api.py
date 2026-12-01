@@ -1,3 +1,4 @@
+from datetime import date
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -20,6 +21,7 @@ class StatusLoopAPITests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.user_id = str(uuid4())
         self.supabase = FakeSupabase(self.user_id)
+        self.supabase.rows["ocr_results"][0]["extracted_fields"]["issue_date"] = date.today().isoformat()
         self.supabase.rows["scheme_required_documents"] = [
             {"scheme_id": "scheme-1", "doc_type": "income_certificate", "is_mandatory": True, "max_age_months": 12},
             {"scheme_id": "scheme-1", "doc_type": "aadhaar", "is_mandatory": True},
@@ -39,9 +41,15 @@ class StatusLoopAPITests(unittest.IsolatedAsyncioTestCase):
         app.dependency_overrides.clear()
 
     async def _submit(self, client):
+        self.supabase.rows["documents"].append({
+            **self.supabase.rows["documents"][0], "id": "doc-2", "document_category": "aadhaar",
+        })
+        self.supabase.rows["ocr_results"].append({
+            "document_id": "doc-2", "verification_status": "verified", "extracted_fields": {"name": "Asha Rao"},
+        })
         response = await client.post(
             "/api/v1/applications",
-            json={"scheme_id": "scheme-1", "document_ids": ["doc-1"], "eligibility_check_id": "check-1"},
+            json={"scheme_id": "scheme-1", "document_ids": ["doc-1", "doc-2"], "eligibility_check_id": "check-1"},
         )
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
@@ -56,11 +64,12 @@ class StatusLoopAPITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(by_type["aadhaar"], "missing")
         self.assertEqual(gap["blocking"], ["Aadhaar card"])
 
-    async def test_ready_event_mentions_missing_mandatory_document(self):
+    async def test_submission_rejects_missing_mandatory_document(self):
         async with _client() as client:
-            application = await self._submit(client)
-        ready = [e for e in application["timeline"] if e["status"] == "ready_for_government_submission"][0]
-        self.assertIn("Aadhaar card", ready["description"])
+            response = await client.post("/api/v1/applications", json={"scheme_id": "scheme-1", "document_ids": ["doc-1"]})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Aadhaar card", response.json()["detail"])
+        self.assertFalse(self.supabase.rows.get("applications"))
 
     async def test_user_records_status_end_to_end(self):
         async with _client() as client:

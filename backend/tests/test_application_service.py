@@ -42,6 +42,11 @@ class FakeQuery:
         self.filters.append((key, value))
         return self
 
+    def ilike(self, key, value):
+        matches = [row[key] for row in self.client.rows.get(self.table, []) if
+                   str(row.get(key) or "").casefold() == value.casefold()]
+        return self.in_(key, matches)
+
     def in_(self, key, values):
         self.membership.append((key, values))
         return self
@@ -109,6 +114,22 @@ class FakeSupabase:
             "documents": [{"id": "doc-1", "user_id": user_id, "file_name": "income.pdf", "file_type": "application/pdf", "document_category": "income_certificate", "status": "completed", "file_size_bytes": 100, "uploaded_at": "2026-11-25T10:00:00+00:00"}],
             "ocr_results": [{"document_id": "doc-1", "verification_status": "preliminary_match", "confidence_score": 94, "extracted_fields": {"annual_income": 180000}, "validation_summary": "Fields match."}],
         }
+
+    def rpc(self, name, args):
+        if name == "save_aidflow_package":
+            def execute():
+                self.table("applications").insert({
+                    "id": args["p_id"], "user_id": args["p_owner"], "scheme_id": args["p_scheme"],
+                    "profile_snapshot": args["p_profile"], "application_code": args["p_code"], "status": "submitted",
+                }).execute()
+                for doc in args["p_documents"]:
+                    self.table("application_documents").insert({"application_id": args["p_id"], "document_id": doc["id"], "document_snapshot": doc}).execute()
+                self.table("application_events").insert({"application_id": args["p_id"], "status": "submitted",
+                    "description": "Package saved", "progress": 10}).execute()
+                return SimpleNamespace(data=args["p_id"])
+            return SimpleNamespace(execute=execute)
+        from tests.fake_supabase import external_status_rpc
+        return external_status_rpc(self, name, args)
 
     def table(self, name):
         return FakeQuery(self, name)

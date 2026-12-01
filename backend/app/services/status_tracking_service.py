@@ -45,6 +45,8 @@ def apply_external_status(
     acknowledgement_number: str | None = None,
     note: str | None = None,
     source: str = "user",
+    occurred_at: datetime | None = None,
+    event_key: str | None = None,
 ) -> dict[str, Any]:
     """Record a government-side status on an application and add a timeline event.
 
@@ -77,44 +79,19 @@ def apply_external_status(
     if note and note.strip():
         description = f"{default_description} Note: {note.strip()[:300]}"
     ack = (acknowledgement_number or "").strip()[:40] or None
-    now_iso = _now().isoformat()
-
-    update: dict[str, Any] = {
-        "status": new_status,
-        "updated_at": now_iso,
-        "external_status_updated_at": now_iso,
-    }
-    if ack:
-        update["acknowledgement_number"] = ack
-    if new_status == "submitted_to_government" and current != new_status:
-        update["external_submitted_at"] = now_iso
-
-    changed = current != new_status
-    if changed or ack:
-        updated = supabase.table("applications").update(update).eq("id", application_id).execute()
-        if not updated.data:
-            raise HTTPException(status_code=409, detail="Application changed while updating. Please retry.")
-
-    if changed:
-        supabase.table("application_events").insert({
-            "application_id": application_id,
-            "status": new_status,
-            "description": description,
-            "progress": progress,
-            "source": source if source in {"aidflow", "user", "n8n"} else "user",
-        }).execute()
-        supabase.table("notifications").insert({
-            "user_id": application["user_id"],
-            "type": "status_update",
-            "title": notification_title,
-            "message": f"{application.get('application_code', 'Your application')}: {description}",
-            "metadata": {
-                "application_id": application_id,
-                "status": new_status,
-                "source": source,
-            },
-            "is_read": False,
-        }).execute()
+    if new_status == "submitted_to_government" and current in EXTERNAL_STATUSES and current != new_status:
+        raise HTTPException(status_code=409, detail="A submission receipt predates the recorded review.")
+    if occurred_at and (occurred_at.tzinfo is None or occurred_at > _now() + timedelta(minutes=5)):
+        raise HTTPException(status_code=422, detail="Event time must include a timezone and must not be in the future.")
+    outcome = supabase.rpc("record_external_event", {
+        "p_id": application_id, "p_owner": application["user_id"], "p_expected": current,
+        "p_status": new_status, "p_ack": ack, "p_progress": progress, "p_source": source,
+        "p_description": description, "p_title": notification_title,
+        "p_time": occurred_at.isoformat() if occurred_at else None, "p_key": event_key,
+    }).execute().data
+    if outcome == "conflict":
+        raise HTTPException(status_code=409, detail="Event is older than the current status or another update arrived.")
+    changed = outcome == "changed"
 
     return {
         "application_id": application_id,
@@ -136,30 +113,26 @@ def resolve_application(
 ) -> dict[str, Any] | None:
     """Find the application a message refers to. Most specific identifier wins."""
     columns = "id,user_id,scheme_id,status,application_code,acknowledgement_number"
+    query = supabase.table("applications").select(columns)
+    if user_id:
+        query = query.eq("user_id", user_id)
+    if scheme_id:
+        query = query.eq("scheme_id", scheme_id)
     if application_code:
-        query = supabase.table("applications").select(columns).eq("application_code", application_code.upper())
-        if user_id:
-            query = query.eq("user_id", user_id)
-        found = safe_data(query.maybe_single().execute())
-        if found:
-            return found
-    if acknowledgement_number:
-        query = supabase.table("applications").select(columns).eq(
-            "acknowledgement_number", acknowledgement_number.upper()
-        )
-        if user_id:
-            query = query.eq("user_id", user_id)
-        found = safe_data(query.maybe_single().execute())
-        if found:
-            return found
-    if user_id and scheme_id:
-        response = supabase.table("applications").select(columns).eq("user_id", user_id).eq(
-            "scheme_id", scheme_id
-        ).order("submitted_at", desc=True).limit(1).execute()
-        rows = response.data or []
-        if rows:
-            return rows[0]
-    return None
+        query = query.eq("application_code", application_code.upper())
+    elif acknowledgement_number:
+        # Match literally; references can include SQL pattern characters.
+        escaped = acknowledgement_number.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.ilike("acknowledgement_number", escaped)
+    elif not (user_id and scheme_id):
+        return None
+    rows = query.limit(2).execute().data or []
+    if len(rows) != 1:
+        return None
+    stored_ack = rows[0].get("acknowledgement_number")
+    if acknowledgement_number and stored_ack and stored_ack.upper() != acknowledgement_number.upper():
+        return None
+    return rows[0]
 
 
 # ─── Reminders and nudges for n8n ───────────────────────────────────────────
@@ -253,6 +226,8 @@ def list_stuck_applications(
 
     stuck = []
     for row in rows:
+        if row.get("acknowledgement_number") == "DEMO-" + row.get("application_code", ""):
+            continue
         updated = _parse_timestamp(row.get("updated_at"))
         nudged = _parse_timestamp(row.get("last_nudged_at"))
         if not updated or updated > cutoff:

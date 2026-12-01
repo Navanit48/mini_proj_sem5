@@ -20,19 +20,11 @@ Three workflows connect AidFlow to email. FastAPI holds the data and rules; n8n 
    ```bash
    docker compose exec n8n n8n import:workflow --separate --input=/workflows
    ```
-4. In n8n, open each workflow and attach your own credentials: an SMTP account to the **Send email** nodes, and an IMAP account to **Portal email arrives** in workflow 02. Then switch the workflow to Active.
+4. For workflow 02, attach a **Header Auth** credential to **Forwarded message (Webhook)**. Set its name to `x-aidflow-inbound` and its value to a fresh secret. Use a separate secret for the workflow's backend connection.
+5. Activate only workflow 02 for the demo. Leave its IMAP trigger disabled. For a deployment using real messages, configure a dedicated mailbox fed by an authorized, authenticated department source before enabling IMAP.
+6. Workflows 01 and 03 require SMTP credentials. Their recipient expressions use real account emails. Test on an isolated project with a controlled mail sink. Workflow 03 stores waiting executions in the persistent n8n volume.
 
-Workflow 03 uses a Wait node, so keep the `n8n_data` volume; waiting executions are stored there.
-
-## Try workflow 02 without any email account
-
-```bash
-curl -X POST http://localhost:5678/webhook-test/aidflow-status-inbound \
-  -H 'Content-Type: application/json' \
-  -d '{"subject":"Application update","text":"Application AF2026ABC123 is now under verification. Acknowledgement No: PMK/2026/778899"}'
-```
-
-Use the real application code shown in AidFlow. Click **Listen for test event** on the webhook node first. After activating the workflow, use `/webhook/` instead of `/webhook-test/`.
+For a labeled event on a demo package, follow [the final review walkthrough](../FINAL_REVIEW_DEMO.md). Use `python review_status_event.py --n8n AF...` from the backend directory with its venv active. The active webhook accepts the inbound credential and the workflow sends the backend secret separately.
 
 ## Limits
 

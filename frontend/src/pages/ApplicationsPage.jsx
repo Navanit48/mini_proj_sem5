@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, FileCheck2, Loader2, Plus, ShieldAlert } from 'lucide-react';
 import api from '../lib/api';
 import ApplicationCard from '../components/applications/ApplicationCard';
 import ApplicationTimeline from '../components/applications/ApplicationTimeline';
 import ExternalStatusPanel from '../components/applications/ExternalStatusPanel';
-import { AIDFLOW_PROGRESSING, STATUS_LABELS, STATUS_TONES } from '../lib/applicationStatus';
+import { STATUS_LABELS, STATUS_TONES } from '../lib/applicationStatus';
 
 const ApplicationsPage = () => {
   const { applicationId } = useParams();
@@ -13,42 +13,37 @@ const ApplicationsPage = () => {
   const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const activeRef = useRef(true);
-  const applicationsRef = useRef(applications);
-  const applicationStatusRef = useRef(application?.status);
-  applicationsRef.current = applications;
-  applicationStatusRef.current = application?.status;
-
   useEffect(() => {
-    activeRef.current = true;
+    let active = true;
+    let inFlight = false;
     setLoading(true);
     setError('');
     if (applicationId) setApplication(null);
     const load = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         if (applicationId) {
           const { data } = await api.get(`/applications/${applicationId}`);
-          if (activeRef.current) setApplication(data);
+          if (active) setApplication(data);
         } else {
           const { data } = await api.get('/applications');
-          if (activeRef.current) setApplications(data.applications || []);
+          if (active) setApplications(data.applications || []);
         }
-        if (activeRef.current) setError('');
+        if (active) setError('');
       } catch (requestError) {
-        if (activeRef.current) setError(requestError.response?.data?.detail || 'Applications could not be loaded. Please try again.');
+        if (active) setError(requestError.response?.data?.detail || 'Applications could not be loaded. Please try again.');
       } finally {
-        if (activeRef.current) setLoading(false);
+        inFlight = false;
+        if (active) setLoading(false);
       }
     };
     load();
     const interval = setInterval(() => {
-      const isProgressing = applicationId
-        ? AIDFLOW_PROGRESSING.includes(applicationStatusRef.current)
-        : applicationsRef.current.some(item => AIDFLOW_PROGRESSING.includes(item.status));
-      if (isProgressing) load();
+      if (!document.hidden) load();
     }, 5000);
     return () => {
-      activeRef.current = false;
+      active = false;
       clearInterval(interval);
     };
   }, [applicationId]);
@@ -66,6 +61,7 @@ const ApplicationsPage = () => {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-primary">{application.application_code}</p>
+                  {application.acknowledgement_number === `DEMO-${application.application_code}` && <strong>Sandbox demonstration · synthetic status</strong>}
                   <h1 className="mt-1 text-2xl font-bold text-foreground">{application.scheme_name}</h1>
                 </div>
                 <span className={`rounded-full border px-3 py-1 text-xs font-medium ${STATUS_TONES[application.status] || 'border-border bg-secondary/50 text-muted-foreground'}`}>
@@ -83,6 +79,7 @@ const ApplicationsPage = () => {
               <p className="mt-3 text-xs text-muted-foreground">AidFlow prepares the package up to 75%. After that, progress follows the status you record or the department's emails that n8n reads. AidFlow never decides an outcome.</p>
             </header>
 
+            {application.application_url?.startsWith('https://') && <a className="text-primary underline" href={application.application_url} target="_blank" rel="noreferrer">Open official scheme portal</a>}
             <ExternalStatusPanel application={application} onUpdated={setApplication} />
 
             <section className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6">

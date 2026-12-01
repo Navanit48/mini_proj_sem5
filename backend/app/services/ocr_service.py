@@ -15,8 +15,9 @@ import numpy as np
 
 from app.config import get_settings
 from app.services.checklist_service import mark_matching_checklist_tasks_complete
-from app.services.document_verifier import verify_extracted_document
-from app.services.groq_extractor import extract_document_fields_with_groq
+from app.services.document_verifier import _parse_date, verify_extracted_document
+from app.services.groq_extractor import extract_document_fields_with_groq, regex_extract_fields
+from app.services.document_verification import DOCUMENT_TYPES, _keyword_present
 from app.utils.ocr_compat import save_ocr_verification
 from app.utils.storage import download_file
 from app.utils.supabase_client import get_supabase_client, safe_data
@@ -53,17 +54,6 @@ def get_ocr_engine():
                 use_textline_orientation=False,
             )
     return _ocr_engine
-
-
-def init_ocr_engine() -> bool:
-    """Eagerly initialize PaddleOCR once at application startup."""
-    try:
-        get_ocr_engine()
-        logger.info("PaddleOCR engine initialized at startup")
-        return True
-    except Exception as exc:
-        logger.warning("PaddleOCR startup initialization deferred: %s", type(exc).__name__)
-        return False
 
 
 def _read_ocr_output(result: Any) -> tuple[str, float]:
@@ -175,7 +165,7 @@ def extract_text_from_document(
     file_bytes: bytes,
     file_type: str,
     max_pdf_pages: int | None = 1,
-) -> tuple[str, float]:
+) -> tuple[str, float | None]:
     """Load image (or first PDF page), preprocess with OpenCV, and run PaddleOCR."""
     if not file_bytes:
         raise OCRProcessingError("Document payload is empty")
@@ -208,7 +198,7 @@ def extract_text_from_document(
                         native_text = ""
                 if len(native_text) >= 20:
                     page_texts.append(native_text)
-                    page_confidences.append(0.99)
+                    # Native text has no OCR confidence measurement.
                     continue
 
                 if engine is None:
@@ -221,8 +211,8 @@ def extract_text_from_document(
                 if page_text:
                     page_texts.append(page_text)
                     page_confidences.append(page_conf)
-            avg_conf = sum(page_confidences) / len(page_confidences) if page_confidences else 0.0
-            return "\n".join(page_texts), round(avg_conf, 4)
+            avg_conf = sum(page_confidences) / len(page_confidences) if page_confidences else None
+            return "\n".join(page_texts), round(avg_conf, 4) if avg_conf is not None else None
 
         engine = get_ocr_engine()
         return _run_paddle_on_image_bytes(engine, file_bytes)
@@ -233,7 +223,7 @@ def extract_text_from_document(
         raise OCRProcessingError(f"OCR extraction failed: {type(exc).__name__}") from exc
 
 
-def _extract_text_from_file(file_bytes: bytes, file_type: str) -> tuple[str, float]:
+def _extract_text_from_file(file_bytes: bytes, file_type: str) -> tuple[str, float | None]:
     """Backward-compatible helper used by tests across all PDF pages."""
     return extract_text_from_document(file_bytes, file_type, max_pdf_pages=None)
 
@@ -242,13 +232,30 @@ def _sanitize_raw_text(raw_text: str, doc_type: str) -> str:
     """Mask any 12-digit Aadhaar numbers so only the last 4 digits are ever persisted."""
     if not raw_text:
         return ""
-    if doc_type == "aadhaar":
-        return re.sub(
-            r"(?<!\d)\d{4}[ \t-]?\d{4}[ \t-]?(\d{4})(?!\d)",
-            lambda match: f"XXXX-XXXX-{match.group(1)}",
-            raw_text,
-        )
-    return raw_text
+    mask = lambda match: f"XXXX-XXXX-{match.group(1)}"
+    same_line = re.sub(r"(?<!\d)\d{4}[ \t-]?\d{4}[ \t-]?(\d{4})(?!\d)", mask, raw_text)
+    return re.sub(r"(?<!\d)\d{4}[\s-]+\d{4}[\s-]+(\d{4})(?!\d)", mask, same_line)
+
+
+
+def ground_fields(fields: dict, text: str, doc_type: str) -> dict:
+    """Keep provider values supported by printed text or the local labeled extractor."""
+    local = regex_extract_fields(text, doc_type)
+    normalized = " ".join(text.casefold().replace(",", "").split())
+    grounded = {}
+    for field, value in fields.items():
+        supported = local.get(field)
+        if value is None:
+            grounded[field] = supported
+            continue
+        literal = str(value).casefold()
+        if isinstance(value, float) and value.is_integer():
+            literal = str(int(value))
+        present = bool(re.search(r"(?<!\w)" + re.escape(literal) + r"(?!\w)", normalized))
+        if field in {"dob", "issue_date", "valid_till", "issued_date"} and _parse_date(value):
+            present = present or _parse_date(value) == _parse_date(supported)
+        grounded[field] = value if present or value == supported else supported
+    return grounded
 
 
 def _run_authenticity_check(
@@ -283,21 +290,28 @@ def process_document_ocr(
     storage_path: str,
     file_type: str,
     declared_type: str = "aadhaar",
+    started: str | None = None,
+    extractor=None,
 ) -> None:
     """Run download -> OCR -> Groq extraction -> verification -> DB save -> checklist sync."""
     supabase = get_supabase_client()
     now_iso = datetime.now(timezone.utc).isoformat()
-    try:
-        supabase.table("documents").update({"status": "processing"}).eq(
-            "id", document_id
-        ).eq("user_id", user_id).execute()
+    def owns_job():
+        if started is None:
+            return True
+        return bool(supabase.table("documents").select("id").eq("id", document_id).eq(
+            "user_id", user_id
+        ).eq("status", "processing").eq("verification_started_at", started).execute().data)
 
+    try:
         file_bytes = download_file(storage_path)
-        ocr_text, ocr_confidence = extract_text_from_document(
+        read_document = extractor or extract_text_from_document
+        ocr_text, ocr_confidence = read_document(
             file_bytes, file_type, max_pdf_pages=1
         )
         sanitized_raw_text = _sanitize_raw_text(ocr_text, declared_type)
         extracted_fields = extract_document_fields_with_groq(sanitized_raw_text, declared_type)
+        extracted_fields = ground_fields(extracted_fields, sanitized_raw_text, declared_type)
 
         profile_response = supabase.table("user_profiles").select(
             "full_name,date_of_birth,gender,state,district,category,annual_income,land_holding_acres"
@@ -310,6 +324,18 @@ def process_document_ocr(
             ocr_confidence,
         )
 
+        if ocr_confidence is None:
+            verification["warnings"].append("Native PDF text extracted directly. OCR confidence is unavailable.")
+            verification["ocr_confidence"] = None
+        detected = [kind for kind, spec in DOCUMENT_TYPES.items() if any(
+            _keyword_present(sanitized_raw_text.casefold(), word) for word in spec.get("keywords", ())
+        )]
+        verification["detected_document_type"] = detected[0] if len(detected) == 1 else None
+        if detected and declared_type not in detected:
+            verification.update(verification_status="needs_review", validation_summary="Printed document type differs from the selected category.")
+            verification["warnings"].append("Check the selected document category.")
+        if not owns_job():
+            return
         verified_at = now_iso if verification["verification_status"] == "verified" else None
         save_ocr_verification(
             supabase,
@@ -348,6 +374,8 @@ def process_document_ocr(
             type(exc).__name__,
         )
         try:
+            if not owns_job():
+                return
             save_ocr_verification(
                 supabase,
                 document_id,
