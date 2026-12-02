@@ -30,6 +30,7 @@ class DeterministicAssistantProvider:
 
     def generate_response(self, question: str, context: dict[str, Any]) -> dict[str, Any]:
         q = question.casefold()
+        normalized_question = re.sub(r"[^a-z0-9 ]+", " ", q).strip()
         results = context.get("eligibility_results", [])
         eligible = [item for item in results if item.get("status") == "Eligible"]
         schemes = context.get("schemes", [])
@@ -40,6 +41,20 @@ class DeterministicAssistantProvider:
 
         def answer(content: str, rows: list[dict[str, Any]] | None = None):
             return {"content": content, "scheme_cards": _scheme_cards(rows or []), "actions": actions}
+
+        if re.fullmatch(r"(?:hi|hello|hey|hiya|good morning|good afternoon|good evening)(?: aidflow| there)?", normalized_question):
+            return answer("Hi! 👋 How can I help you today? You can ask me about welfare schemes, or we can just chat.")
+
+        if normalized_question in {
+            "how are you", "how are you today", "how s it going", "how are things", "what s up",
+        }:
+            return answer("I'm doing well, thanks for asking! 😊 How are you doing?")
+
+        if any(phrase in normalized_question for phrase in ("thank you", "thanks", "thx")):
+            return answer("You're welcome! Happy to help. 😊")
+
+        if any(phrase in normalized_question for phrase in ("goodbye", "bye", "see you")):
+            return answer("Take care! I'm here whenever you want to chat or need help with a scheme. 👋")
 
         if any(term in q for term in ("dashboard", "statistics", "stats", "profile completion")):
             stats = context.get("dashboard_stats", {})
@@ -181,7 +196,7 @@ class DeterministicAssistantProvider:
             lines = [f"- **{row['scheme'].get('name', 'Scheme')}** — {row.get('status')}, {row.get('match_percentage', 0)}% match" for row in rows]
             return answer(heading + "\n\n" + "\n".join(lines), rows)
 
-        return answer("I can answer questions using your saved profile, scheme records, eligibility results, documents, and checklist activity. Try asking about your eligible schemes, a scheme's details, missing profile information, uploaded documents, or pending checklist tasks.")
+        return answer("Sure, I'm happy to chat! I can also help with schemes, your eligibility results, documents, checklists, or application status. What's on your mind?")
 
     @staticmethod
     def _find_scheme(question: str, schemes: list[dict[str, Any]]) -> dict[str, Any] | None:
