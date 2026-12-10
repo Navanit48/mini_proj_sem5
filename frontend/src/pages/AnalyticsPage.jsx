@@ -1,21 +1,17 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
-  Cell,
   Legend,
   Line,
   LineChart,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { Loader2 } from 'lucide-react';
+import { ArrowUpRight, ClipboardList, FileText, ListChecks, Loader2, RefreshCw } from 'lucide-react';
 import api from '../lib/api';
 
 const statusColors = {
@@ -24,12 +20,30 @@ const statusColors = {
   notEligible: 'hsl(0, 62%, 55%)',
 };
 
-const documentStatus = [
-  { key: 'completed', label: 'Completed', color: 'hsl(160, 84%, 39%)' },
-  { key: 'processing', label: 'Processing', color: 'hsl(205, 80%, 58%)' },
-  { key: 'uploaded', label: 'Uploaded', color: 'hsl(38, 92%, 60%)' },
-  { key: 'failed', label: 'Failed', color: 'hsl(0, 62%, 55%)' },
-];
+function documentOutcome(doc) {
+  if (doc.status === 'failed') return 'Processing failed';
+  if (doc.status === 'processing') return 'Processing';
+  const result = doc.verification?.verification_status || doc.verification_status;
+  switch (result) {
+    case 'verified':
+    case 'preliminary_match': return 'Preliminary match';
+    case 'mismatch': return 'Profile mismatch';
+    case 'unreadable': return 'Unreadable';
+    case 'needs_review': return 'Needs review';
+    default: return doc.status === 'completed' ? 'No recorded result' : 'Awaiting verification';
+  }
+}
+
+const SummaryLink = ({ to, icon: Icon, label, value, detail }) => (
+  <Link to={to} className="group rounded-2xl border border-border bg-card p-5 hover:border-primary/60 focus-visible:outline-primary">
+    <div className="flex items-center justify-between text-muted-foreground">
+      <Icon size={18} aria-hidden="true" /><ArrowUpRight size={16} aria-hidden="true" />
+    </div>
+    <h2 className="mt-4 text-sm font-medium">{label}</h2>
+    <p className="my-1 text-3xl font-semibold tabular-nums">{value}</p>
+    <p className="text-sm text-muted-foreground">{detail}</p>
+  </Link>
+);
 
 const chartTooltipStyle = {
   backgroundColor: 'hsl(228, 14%, 10%)',
@@ -59,12 +73,16 @@ const AnalyticsPage = () => {
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState({});
 
+  const [revision, setRevision] = useState(0);
+
   useEffect(() => {
+    setLoading(true);
+    const controller = new AbortController();
     let active = true;
     const sources = [
-      ['eligibility', () => api.get('/eligibility/history')],
-      ['documents', () => api.get('/documents')],
-      ['checklists', () => api.get('/checklists')],
+      ['eligibility', () => api.get('/eligibility/history', { signal: controller.signal })],
+      ['documents', () => api.get('/documents', { signal: controller.signal })],
+      ['checklists', () => api.get('/checklists', { signal: controller.signal })],
     ];
 
     Promise.all(sources.map(async ([key, request]) => {
@@ -94,8 +112,8 @@ const AnalyticsPage = () => {
       setLoading(false);
     });
 
-    return () => { active = false; };
-  }, []);
+    return () => { active = false; controller.abort(); };
+  }, [revision]);
 
   const eligibilityTrend = [...analytics.eligibility]
     .sort((a, b) => new Date(a.checked_at) - new Date(b.checked_at))
@@ -114,25 +132,31 @@ const AnalyticsPage = () => {
       };
     });
 
-  const documentBreakdown = documentStatus.map((status) => ({
-    name: status.label,
-    value: analytics.documents.filter((document) => document.status === status.key).length,
-    color: status.color,
-  })).filter((status) => status.value > 0);
+  const documentCounts = analytics.documents.reduce((counts, doc) => {
+    const outcome = documentOutcome(doc);
+    counts[outcome] = (counts[outcome] || 0) + 1;
+    return counts;
+  }, {});
+  const documentBreakdown = Object.entries(documentCounts).sort((a, b) => b[1] - a[1]);
 
   const checklistProgress = analytics.checklists.map((checklist) => {
     const items = checklist.items || [];
     const completed = items.filter((item) => item.is_completed).length;
     return {
+      id: checklist.id,
       scheme: checklist.scheme_name || 'Scheme',
       completed,
       remaining: Math.max(items.length - completed, 0),
     };
   }).filter((checklist) => checklist.completed + checklist.remaining > 0);
 
+  const remainingTasks = checklistProgress.reduce((sum, row) => sum + row.remaining, 0);
+  const latestCheck = eligibilityTrend.at(-1);
+
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
+        <span role="status" className="sr-only">Loading analytics</span>
         <Loader2 className="h-7 w-7 animate-spin text-primary" />
       </div>
     );
@@ -145,17 +169,29 @@ const AnalyticsPage = () => {
       transition={{ duration: 0.3 }}
       className="space-y-6"
     >
-      <div>
-        <h1 className="text-2xl sm:text-[28px] font-bold text-foreground tracking-tight">My Analytics</h1>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div><h1 className="text-2xl sm:text-[28px] font-bold text-foreground tracking-tight">My Analytics</h1>
         <p className="text-sm text-muted-foreground mt-1.5">
           Trends from your saved eligibility checks, documents, and application checklists.
         </p>
+        </div>
+        <button type="button" onClick={() => setRevision(value => value + 1)} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted">
+          <RefreshCw size={15} aria-hidden="true" /> Refresh
+        </button>
+      </header>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <SummaryLink to="/eligibility" icon={ListChecks} label="Eligible schemes" value={errors.eligibility || !latestCheck ? '—' : latestCheck.eligible}
+          detail={errors.eligibility ? 'History unavailable' : latestCheck ? 'In your latest check' : 'Run your first check'} />
+        <SummaryLink to="/documents" icon={FileText} label="Uploaded documents" value={errors.documents ? '—' : analytics.documents.length}
+          detail={errors.documents ? 'Documents unavailable' : 'View documents and results'} />
+        <SummaryLink to="/checklists" icon={ClipboardList} label="Open tasks" value={errors.checklists ? '—' : remainingTasks}
+          detail={errors.checklists ? 'Checklists unavailable' : 'Across your saved checklists'} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <ChartPanel
           title="Eligibility check history"
-          description="Schemes by match status for each saved check."
+          description="Scheme matches across your most recent 20 saved checks."
           className="xl:col-span-2"
         >
           {errors.eligibility ? (
@@ -180,46 +216,32 @@ const AnalyticsPage = () => {
           )}
         </ChartPanel>
 
-        <ChartPanel title="Document status" description="Current status of your uploaded documents.">
-          {errors.documents ? (
-            <div className="h-[260px]"><EmptyChart message="Your documents could not be loaded." /></div>
-          ) : documentBreakdown.length === 0 ? (
-            <div className="h-[260px]"><EmptyChart message="Uploaded documents will appear here." /></div>
-          ) : (
-            <div className="h-[260px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={documentBreakdown} dataKey="value" nameKey="name" innerRadius={58} outerRadius={92} paddingAngle={3}>
-                    {documentBreakdown.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                  </Pie>
-                  <Tooltip contentStyle={chartTooltipStyle} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          )}
+        <ChartPanel title="Document verification" description="Processing and profile comparison outcomes for your uploads.">
+          {errors.documents ? <p role="status">Couldn’t load documents. Use Refresh to retry.</p>
+            : documentBreakdown.length === 0 ? <Link className="text-primary" to="/documents">Upload your first document →</Link>
+            : <dl className="divide-y divide-border">
+              {documentBreakdown.map(([label, count]) => (
+                <div key={label} className="flex items-center justify-between gap-4 py-3 text-sm">
+                  <dt>{label}</dt><dd className="font-semibold tabular-nums">{count}</dd>
+                </div>
+              ))}
+            </dl>}
         </ChartPanel>
 
-        <ChartPanel title="Checklist progress by scheme" description="Completed and remaining tasks in your saved checklists.">
-          {errors.checklists ? (
-            <div className="h-[260px]"><EmptyChart message="Your checklists could not be loaded." /></div>
-          ) : checklistProgress.length === 0 ? (
-            <div className="h-[260px]"><EmptyChart message="Create a checklist to track task progress here." /></div>
-          ) : (
-            <div className="h-[260px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={checklistProgress} layout="vertical" margin={{ top: 0, right: 12, left: 8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(228, 12%, 20%)" horizontal={false} />
-                  <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: 'hsl(220, 10%, 58%)', fontSize: 12 }} />
-                  <YAxis type="category" dataKey="scheme" width={118} axisLine={false} tickLine={false} tick={{ fill: 'hsl(220, 10%, 58%)', fontSize: 11 }} />
-                  <Tooltip contentStyle={chartTooltipStyle} />
-                  <Legend />
-                  <Bar dataKey="completed" name="Completed" stackId="tasks" fill={statusColors.eligible} radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="remaining" name="Remaining" stackId="tasks" fill="hsl(228, 12%, 28%)" radius={[0, 5, 5, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
+        <ChartPanel title="Checklist progress" description="Completed tasks out of the total for each scheme.">
+          {errors.checklists ? <p role="status">Couldn’t load checklists. Use Refresh to retry.</p>
+            : checklistProgress.length === 0 ? <Link className="text-primary" to="/checklists">View checklists to get started →</Link>
+            : <ul className="space-y-4">
+              {checklistProgress.map(({ id, scheme, completed, remaining }) => (
+                <li key={id}>
+                  <div className="mb-2 flex justify-between gap-4 text-sm">
+                    <span>{scheme}</span><span className="shrink-0 tabular-nums">{completed} / {completed + remaining}</span>
+                  </div>
+                  <progress aria-label={scheme} value={completed} max={completed + remaining}
+                    className="block h-2 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary" />
+                </li>
+              ))}
+            </ul>}
         </ChartPanel>
       </div>
     </motion.div>

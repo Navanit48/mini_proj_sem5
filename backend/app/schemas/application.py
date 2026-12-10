@@ -67,6 +67,7 @@ class ApplicationEvent(BaseModel):
     progress: int
     occurred_at: datetime | str
     source: str | None = None
+    received_at: datetime | None = None
 
 
 class ExternalApplicationStage(BaseModel):
@@ -82,6 +83,8 @@ class ApplicationResponse(BaseModel):
     application_code: str
     user_id: str
     scheme_id: str
+    tracking_only: bool = False
+    scheme_slug: str | None = None
     application_url: str | None = None
     scheme_name: str
     status: ApplicationStatus

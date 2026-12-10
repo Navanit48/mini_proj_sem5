@@ -26,6 +26,17 @@ class Settings(BaseSettings):
     SUPABASE_ANON_KEY: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
 
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = ""
+    GMAIL_FRONTEND_ORIGIN: str = "http://127.0.0.1:5174"
+    GMAIL_TOKEN_ENCRYPTION_KEY: str = ""
+    GMAIL_SYNC_ENABLED: bool = False
+    GMAIL_SYNC_INTERVAL_SECONDS: int = 300
+    GMAIL_SANDBOX_SENDER: str = ""
+    GMAIL_SANDBOX_SCHEME: str = "ayushman-bharat-pmjay"
+    GMAIL_SOURCE_REGISTRY: str = ""
+
     # ─── Groq AI ───
     GROQ_API_KEY: str = ""
     GROQ_MODEL: str = "openai/gpt-oss-120b"

@@ -16,3 +16,4 @@ pypdfium2==5.11.0
 RapidFuzz==3.14.6
 pyHanko==0.38.2
 pytest==9.2.0
+cryptography==50.0.2

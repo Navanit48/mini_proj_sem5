@@ -4,6 +4,17 @@ AidFlow AI helps people discover Indian government welfare schemes, check their 
 
 For the tested college review workflow, startup commands, and synthetic fixtures, see [FINAL_REVIEW_DEMO.md](FINAL_REVIEW_DEMO.md). The [audit report](AUDIT_REPORT.md) records live results and remaining limitations.
 
+## Automatic Gmail tracking
+
+Citizens can link an official reference once and authorize read-only Gmail access after signing in. While FastAPI runs, a background worker retrieves supported application communications and updates the existing timeline, dashboard, notifications and explicit follow-up tasks. Supported communications can reduce repeated portal visits. Official submission remains the citizen’s responsibility.
+
+The controlled-sender format is available for a real Gmail API rehearsal with synthetic data. The Digital India Internship scheme has documented offer emails and a reference-based, subject-only review path. No production department decision template ships enabled. The worker defaults to off and a five-minute interval. The demo uses 45 seconds. The hosted Gmail schema is deployed and verified. Live consent and mailbox retrieval still require the browser rehearsal.
+
+- [Google Cloud setup, environment and startup](GMAIL_SETUP.md)
+- [Architecture, coverage of all twelve schemes, privacy and API routes](GMAIL_TRACKING_ARCHITECTURE.md)
+- [Actual verification results](GMAIL_TRACKING_TEST_REPORT.md)
+- [Faculty Gmail demonstration](FINAL_REVIEW_DEMO.md#gmail-faculty-demonstration)
+
 ## Features
 
 - Supabase registration, login, session persistence, logout, and protected routes.
@@ -16,7 +27,7 @@ For the tested college review workflow, startup commands, and synthetic fixtures
 - Pre-filled AidFlow application packages with IDs, saved snapshots, and an in-app preparation timeline.
 - Per-scheme required documents with a gap analysis (missing, processing, needs review, expired, ready).
 - Authenticity signals: a QR code on a document is compared with its printed name and date of birth, and signed PDFs are checked for tampering. These are preliminary signals, not government verification.
-- Status tracking after submission: submitted (with acknowledgement number), under review, query raised, approved, rejected. The user can record a status, or a configured n8n source can forward an authenticated update. The IMAP trigger ships disabled.
+- Status tracking after submission: submitted (with acknowledgement number), under review, query raised, approved, rejected. The Gmail worker acquires supported email updates. Manual entry and configured n8n status forwarding remain available. The IMAP trigger ships disabled.
 - Eligibility rules for all 12 seeded schemes, each criterion shown with a pass or fail reason.
 - Personal analytics based on saved eligibility, document, and checklist data.
 - Deterministic assistant with scheme explanations, saved conversation history, and profile-aware answers.
@@ -128,7 +139,7 @@ Add review screenshots under `docs/screenshots/`:
 - Rules cover all 12 seeded schemes, but only on fields the profile holds. Conditions such as CGPA, citizenship or land-record details are not checked; read each scheme's eligibility summary.
 - Assistant responses are deterministic and limited to information stored in AidFlow. They are guidance, not official decisions.
 - OCR and field comparisons are preliminary checks. OCR can misread low-quality or unsupported-language documents; users must review extracted values.
-- AidFlow has no government API and never submits anything. “Ready for Government Submission” means the package is prepared for the user to submit through the official channel. Later statuses (submitted, under review, query, approved, rejected) are recorded by the user or read from the department's email by n8n; AidFlow never decides them.
+- AidFlow has no government API and never submits anything. “Ready for Government Submission” means the package is prepared for the user to submit through the official channel. Later statuses (submitted, under review, query, approved, rejected) come from supported Gmail communications, a configured webhook or a citizen’s manual report.
 - The required-document lists in `scheme_required_documents` are illustrative defaults for the five document types AidFlow can read. Confirm them against each scheme's official guidelines.
 - QR checks use OpenCV, which may miss a QR code in a blurry photo. A Secure QR's UIDAI signature is not verified (needs UIDAI's certificate), and DigiLocker / API Setu source-of-truth checks are not implemented.
 - Automated API coverage is limited, and no frontend end-to-end suite is configured.

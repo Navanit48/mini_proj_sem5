@@ -23,19 +23,25 @@ const DashboardPage = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let mounted = true;
+    let pending = false;
     const fetchDashboard = async () => {
+      if (pending || document.hidden) return;
+      pending = true;
       try {
         const response = await api.get('/analytics/dashboard');
-        setStats(response.data);
+        if (mounted) { setStats(response.data); setError(''); }
       } catch (error) {
-        setError('Dashboard data could not be loaded. Please try again.');
+        if (mounted) setError('Dashboard data could not be loaded. Please try again.');
       } finally {
-        setLoading(false);
+        pending = false;
+        if (mounted) setLoading(false);
       }
     };
     fetchDashboard();
     window.addEventListener('focus', fetchDashboard);
-    return () => window.removeEventListener('focus', fetchDashboard);
+    const timer = setInterval(fetchDashboard, 15000);
+    return () => { mounted = false; clearInterval(timer); window.removeEventListener('focus', fetchDashboard); };
   }, []);
 
   if (loading) {
@@ -148,7 +154,7 @@ const DashboardPage = () => {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="font-semibold text-foreground">Latest application activity</h2>
-                  <p className="mt-1 text-xs text-muted-foreground">AidFlow package timeline</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{stats.recent_applications?.length ? `Tracking progress · ${stats.application_progress}%` : 'Application timeline'}</p>
                 </div>
                 <Link to="/applications" className="text-xs font-medium text-primary hover:underline">All applications <ArrowRight className="inline h-3.5 w-3.5" /></Link>
               </div>

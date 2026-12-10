@@ -226,7 +226,7 @@ def list_stuck_applications(
 
     stuck = []
     for row in rows:
-        if row.get("acknowledgement_number") == "DEMO-" + row.get("application_code", ""):
+        if str(row.get("acknowledgement_number") or "").startswith("DEMO-"):
             continue
         updated = _parse_timestamp(row.get("updated_at"))
         nudged = _parse_timestamp(row.get("last_nudged_at"))

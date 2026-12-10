@@ -38,3 +38,19 @@ n8n_data/
 .npm-local-cache/
 **/.npm-cache/
 **/.npm-local-cache/
+
+# Local OAuth downloads, private keys and test-account credentials
+client_secret*.json
+*credentials*.json
+token.json
+tokens.json
+*.pem
+*.key
+*.p12
+*.pfx
+aidflow-review-demo-local/
+
+# Private review material and user uploads
+personal-documents/
+private-screenshots/
+uploads/

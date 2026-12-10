@@ -45,7 +45,7 @@ def mark_matching_checklist_tasks_complete(supabase, user_id: str, doc_type: str
 
         matched_ids: list[str] = []
         for item in items:
-            if item.get("is_completed"):
+            if item.get("is_completed") or item.get("title") in {"Application email request", "Sandbox email request"}:
                 continue
             haystack = f"{item.get('title') or ''} {item.get('description') or ''}".lower()
             if any(re.search(rf"\b{re.escape(kw)}\b", haystack) for kw in keywords):

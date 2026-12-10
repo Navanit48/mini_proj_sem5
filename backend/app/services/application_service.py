@@ -314,20 +314,23 @@ def _serialize_application(supabase, application: dict[str, Any], user_id: str) 
             "uploaded_at": snapshot.get("uploaded_at"),
         })
 
-    scheme_response = supabase.table("schemes").select("id,name,application_url").eq(
+    scheme_response = supabase.table("schemes").select("id,name,slug,application_url").eq(
         "id", application["scheme_id"]
     ).maybe_single().execute()
     scheme_data = safe_data(scheme_response)
     events_response = supabase.table("application_events").select(
-        "status,description,progress,occurred_at,source"
+        "*"
     ).eq("application_id", application["id"]).order("occurred_at").execute()
     events = sorted(
         events_response.data or [],
         key=lambda event: (str(event.get("occurred_at") or ""), event.get("progress", 0)),
     )
-    progress = events[-1]["progress"] if events else 0
+    events = [{**{key: event.get(key) for key in ("status", "description", "progress", "occurred_at", "source")},
+               "received_at": (event.get("gmail_details") or {}).get("received_at")} for event in events]
+    progress = next((e["progress"] for e in reversed(events) if e["status"] == application["status"]), 0)
     return {
         **application,
+        "scheme_slug": (scheme_data or {}).get("slug"),
         "application_url": (scheme_data or {}).get("application_url"),
         "scheme_name": (scheme_data or {}).get("name", "Scheme"),
         "progress": progress,
@@ -353,7 +356,7 @@ def _pending_external_stages(status: str) -> list[dict[str, Any]]:
         stages.append({
             "status": "not_started",
             "title": "Government review",
-            "description": "Updates arrive from portal emails through the n8n status workflow, or you can record them yourself.",
+            "description": "Connected Gmail can track supported communications. Manual reporting is available as a fallback.",
             "occurred_at": None,
             "progress": 0,
         })
@@ -368,10 +371,10 @@ def _pending_external_stages(status: str) -> list[dict[str, Any]]:
     return stages
 
 
-def list_applications(supabase, user_id: str, limit: int = 30) -> list[dict[str, Any]]:
+def list_applications(supabase, user_id: str, limit: int = 30, *, recent_activity: bool = False) -> list[dict[str, Any]]:
     response = supabase.table("applications").select("*").eq(
         "user_id", user_id
-    ).order("submitted_at", desc=True).limit(limit).execute()
+    ).order("updated_at" if recent_activity else "submitted_at", desc=True).limit(limit).execute()
     applications = response.data or []
     serialized = []
     for application in applications:

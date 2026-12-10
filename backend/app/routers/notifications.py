@@ -3,7 +3,7 @@ AidFlow AI - Notifications Router
 Handles in-app user notifications.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from app.schemas.notification import NotificationListResponse
 from app.utils.supabase_client import get_supabase_client
 from app.dependencies import get_current_user
@@ -12,13 +12,14 @@ router = APIRouter()
 
 
 @router.get("", response_model=NotificationListResponse)
-async def list_notifications(user=Depends(get_current_user)):
+async def list_notifications(user=Depends(get_current_user), limit: int | None = Query(None, ge=1, le=100)):
     """List all notifications for the user."""
     supabase = get_supabase_client()
 
-    response = supabase.table("notifications").select("*").eq(
+    query = supabase.table("notifications").select("*").eq(
         "user_id", user.id
-    ).order("sent_at", desc=True).execute()
+    ).order("sent_at", desc=True)
+    response = (query.limit(limit) if isinstance(limit, int) else query).execute()
 
     unread_count = sum(1 for n in response.data if not n["is_read"])
 

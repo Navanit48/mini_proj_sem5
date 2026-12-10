@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, FileCheck2, Loader2, Plus, ShieldAlert } from 'lucide-react';
+import GmailTrackingPanel from '../components/applications/GmailTrackingPanel';
 import api from '../lib/api';
 import ApplicationCard from '../components/applications/ApplicationCard';
 import ApplicationTimeline from '../components/applications/ApplicationTimeline';
@@ -60,8 +61,8 @@ const ApplicationsPage = () => {
             <header className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">{application.application_code}</p>
-                  {application.acknowledgement_number === `DEMO-${application.application_code}` && <strong>Sandbox demonstration · synthetic status</strong>}
+                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">AidFlow ID · {application.application_code}</p>
+                  {application.acknowledgement_number?.startsWith('DEMO-') && <strong>Sandbox demonstration · synthetic status</strong>}
                   <h1 className="mt-1 text-2xl font-bold text-foreground">{application.scheme_name}</h1>
                 </div>
                 <span className={`rounded-full border px-3 py-1 text-xs font-medium ${STATUS_TONES[application.status] || 'border-border bg-secondary/50 text-muted-foreground'}`}>
@@ -76,10 +77,11 @@ const ApplicationsPage = () => {
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label="AidFlow application package progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={application.progress}>
                 <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${application.progress}%` }} />
               </div>
-              <p className="mt-3 text-xs text-muted-foreground">AidFlow prepares the package up to 75%. After that, progress follows the status you record or the department's emails that n8n reads. AidFlow never decides an outcome.</p>
+              <p className="mt-3 text-xs text-muted-foreground">{application.tracking_only ? 'External tracking record' : `Package preparation · ${STATUS_LABELS[[...(application.timeline || [])].reverse().find(e => e.source === 'aidflow')?.status] || 'Saved'}`}</p>
             </header>
 
             {application.application_url?.startsWith('https://') && <a className="text-primary underline" href={application.application_url} target="_blank" rel="noreferrer">Open official scheme portal</a>}
+            <GmailTrackingPanel key={application.id} application={application} />
             <ExternalStatusPanel application={application} onUpdated={setApplication} />
 
             <section className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6">
@@ -139,6 +141,7 @@ const ApplicationsPage = () => {
         </div>
         <Link to="/schemes" className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Plus className="h-4 w-4" /> Prepare application</Link>
       </header>
+      <GmailTrackingPanel applications={applications} />
       {error && <div role="alert" className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-4 text-sm text-rose-300">{error}</div>}
       {!error && applications.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-10 text-center">

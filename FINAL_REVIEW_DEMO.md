@@ -33,7 +33,7 @@ The installed Python 3.12 venv, Node 20 dependencies, ignored backend and fronte
 | 9 | Attach the matching Aadhaar only. | For this scheme the seeded mandatory item is Aadhaar. Income proof is optional. Deselect the Aadhaar and try submitting to see the server reject the missing requirement. |
 | 10 | Select the matching document and submit the package to AidFlow. | A saved package opens with a unique AF code. |
 | 11 | Reload the detail page and inspect the saved profile, document snapshot, timeline and official portal link. | The package reaches **Ready for Government Submission**. The official handoff is performed by the applicant. |
-| 12 | For this synthetic package only, choose the external submitted status. Enter **DEMO-** followed by the entire AF code as the acknowledgement number, and enter **Sandbox demonstration** as the note. Save. Leave this page open in a visible tab. Run the command below. | The package is explicitly marked as a sandbox demonstration. The supplied reference is a test identifier. |
+| 12 | For this synthetic package only, open **Department updates → Link your submission receipt**. Enter **DEMO-** followed by the entire AF code as the acknowledgement number, and enter **Sandbox demonstration** as the note. Click **Save submission receipt**. Leave this page open in a visible tab. Run the command below. | The package is explicitly marked as a sandbox demonstration. The supplied reference is a test identifier. |
 | 13 | Watch the timeline without refreshing. | Within a polling cycle plus request time, the external under-review event appears with a sandbox note. Repeating the command does not add another event or notification. |
 | 14 | Open Assistant and ask **What is my application status?** Then ask **Which schemes match my profile?** | The first reply uses the owned package code and recorded status. The second uses available scheme/profile context. Conversation history survives a reload. |
 | 15 | Return to Dashboard and Checklists. | Recent applications, document counts and checklist progress come from saved rows. A verified Aadhaar completes a matching open task if the checklist contains one. Generic tasks can be toggled manually. |
@@ -65,3 +65,46 @@ Open the local n8n editor on port 5678. In workflow 02 attach a Header Auth cred
 - PDF signature validation checks cryptographic integrity and certificate trust. To use a vetted signer trust bundle set `PDF_TRUST_ROOTS_FILE` on the backend. The demo does not configure an official government certificate authority.
 - AidFlow prepares a package. An official portal issues a real government acknowledgement. The sandbox demonstrates automatic **ingestion and display** after an event arrives. Live acquisition from a department requires an authorized source.
 - A network failure can require another verification attempt. Use **Re-verify**. A processing job interrupted by server shutdown becomes retryable on status polling after 15 minutes.
+
+## Gmail faculty demonstration
+
+**Live run status — BLOCKED in the recorded environment.** This sequence uses a real mailbox and a controlled synthetic communication. It demonstrates automatic acquisition and persistence. Actual department coverage is documented in [the source registry](GMAIL_TRACKING_ARCHITECTURE.md#communication-sources-in-this-checkout).
+
+1. Complete [Gmail setup](GMAIL_SETUP.md), including the database migration, external test audience, dedicated recipient, separate controlled sender, and a 45-second poll interval. Start FastAPI on 8012 and React on 5174. Keep optional n8n email workflows inactive on a shared project.
+2. In Chrome, sign into the dedicated AidFlow account. Complete the package walkthrough above through **Ready for Government Submission** using synthetic documents and the PM-JAY package. For a real application the citizen now submits on the official portal. Keep the sandbox rehearsal off government systems.
+3. In **Applications**, authorize the dedicated recipient using **Connect Gmail**. Check that the backend reports the correct connected email, automatic tracking enabled and a successful sync timestamp.
+4. Open the dedicated package. In **Gmail application tracking**, enter a fresh synthetic reference, for example `DEMO-REVIEW-4821`, and choose **Link reference**. This operation records no status. Keep the detail page open and visible.
+5. From the **separate configured controlled sender**, send the dedicated recipient a new plain-text email. Use exactly this subject and body, substituting the same reference. Remove the sender's automatic signature and quoted history.
+
+   **Subject** · `[AidFlow Sandbox] Application update`
+
+   ```text
+   Scheme: ayushman-bharat-pmjay
+   Reference: DEMO-REVIEW-4821
+   Status: Under review
+   ```
+
+6. Wait for delivery, the configured polling interval and the detail page's next five-second refresh. Leave **Sync Now** and the webhook helper unused. Expect **Under government review** with **Sandbox demonstration via Gmail**. The notification bell lists the synthetic update and the dashboard shows the active package. A review item means authentication or format checks did not pass. Record that outcome honestly.
+7. Optionally send a second fresh message with the same subject and reference and the exact status `Documents required`. Add `Document required: Income certificate` on a new line. To test deadlines, add `Deadline: 2027-01-15` or another explicitly chosen synthetic date. Check the email-sourced task in Checklists. Gmail status vocabulary also accepts `Application received`, `Correction required`, `Approved` and `Rejected`. A terminal decision closes that synthetic record.
+8. Refresh Chrome. Confirm that the timeline still shows the event. With authorized database access, substitute the **internal application UUID** from the detail page URL in these read-only queries. Confirm the receipt and corresponding notification. Only project staff should run database queries.
+
+   ```sql
+   select status, source, occurred_at, gmail_details->>'message_id' as gmail_message,
+          gmail_details->>'received_at' as received_at
+   from public.application_events
+   where application_id='<application-uuid>' and source='gmail_sandbox';
+
+   select title, is_read, sent_at from public.notifications
+   where metadata->>'application_id'='<application-uuid>' and metadata->>'source'='gmail_sandbox';
+   ```
+
+9. For **same-message replay**, first note the event, checklist and notification counts. On this dedicated test connection only, have the project operator request a bounded rescan with the statement below. This resets the scan checkpoint only and keeps all processing receipts. Wait for the scheduled worker and a newer successful sync timestamp. Re-run the queries. The message ID still has one event and one corresponding notification. Sending another email produces a different Gmail ID; an otherwise identical status also exercises semantic deduplication.
+
+   ```sql
+   update public.gmail_connections set history_id=null, next_run=now()
+   where user_id='<dedicated-aidflow-user-uuid>' and email='<dedicated-recipient-address>'
+     and (lease_until is null or lease_until < now());
+   ```
+
+10. To demonstrate discovery, use a new DEMO reference in an `Application received` email with no prior link. In Applications, confirm the verified sandbox suggestion against a matching package or create an external tracking record. An unauthenticated message remains review-only.
+11. Disconnect Gmail when finished. For a deletion demonstration on the dedicated account, use **Delete saved Gmail tracking history** and read the confirmation before proceeding. Record Google consent, Gmail retrieval, browser persistence and replay as verified only after observing each on the live system.

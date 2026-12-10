@@ -2,6 +2,7 @@
 AidFlow AI - FastAPI Application Entry Point
 """
 
+import asyncio
 import httpx
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -18,10 +19,13 @@ from app.routers import (
     checklist,
     documents,
     eligibility,
+    gmail,
     notifications,
     schemes,
     webhooks,
 )
+
+from app.services.gmail_worker import start_worker
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +36,13 @@ async def lifespan(app: FastAPI):
     # Startup
     settings = get_settings()
     logger.info("%s v%s starting", settings.APP_NAME, settings.APP_VERSION)
-    yield
+    stop, thread = start_worker(settings)
+    try:
+        yield
+    finally:
+        stop.set()
+        if thread.is_alive():
+            await asyncio.to_thread(thread.join, 35)
     # Shutdown
     logger.info("%s shutting down", settings.APP_NAME)
 
@@ -66,6 +76,7 @@ def create_app() -> FastAPI:
 
     # ─── Register Routers ───
     api_prefix = "/api/v1"
+    app.include_router(gmail.router, prefix=f"{api_prefix}/gmail", tags=["Gmail tracking"])
     app.include_router(auth.router, prefix=f"{api_prefix}/auth", tags=["Authentication"])
     app.include_router(schemes.router, prefix=f"{api_prefix}/schemes", tags=["Schemes"])
     app.include_router(eligibility.router, prefix=f"{api_prefix}/eligibility", tags=["Eligibility"])

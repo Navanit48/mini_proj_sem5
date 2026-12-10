@@ -137,7 +137,7 @@ class GroqAssistantProvider:
         history = [
             {"role": m.get("role"), "content": m.get("content")}
             for m in (context.get("history") or [])[-8:]
-            if m.get("role") in ("user", "assistant") and m.get("content")
+            if m.get("role") in ("user", "assistant") and m.get("content") and not (m.get("metadata") or {}).get("local_tracking")
         ]
 
         system_prompt = (

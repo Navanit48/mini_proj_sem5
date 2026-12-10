@@ -1,5 +1,7 @@
 # AidFlow n8n workflows
 
+The consent-based Gmail polling worker runs in FastAPI independently of all three optional workflows. Gmail OAuth credentials stay in the backend. See [Gmail setup](../GMAIL_SETUP.md).
+
 Three workflows connect AidFlow to email. FastAPI holds the data and rules; n8n only schedules, sends and listens.
 
 | File | Trigger | What it does |

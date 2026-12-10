@@ -117,15 +117,33 @@ class AssistantService:
         clean_question = question.strip()
         context = self.load_context(user_id)
         context["history"] = self.get_conversation(user_id, conversation_id)
-        if any(term in clean_question.casefold() for term in ("application status", "my application", "track my", "tracking id", "been approved", "been rejected")):
+        if any(term in clean_question.casefold() for term in ("application status", "my application", "track my", "tracking id", "been approved", "been rejected", "application deadline", "documents requested")):
             rows = self.supabase.table("applications").select(
-                "application_code,status,acknowledgement_number"
+                "id,application_code,status,acknowledgement_number"
             ).eq("user_id", user_id).order("submitted_at", desc=True).limit(10).execute().data or []
+            owned_ids = [row["id"] for row in rows if row.get("id")]
+            latest = {}
+            if owned_ids:
+                events = self.supabase.table("application_events").select("*").in_("application_id", owned_ids).in_(
+                    "source", ["user", "n8n", "gmail", "gmail_sandbox"]
+                ).order("occurred_at", desc=True).execute().data or []
+                for event in events:
+                    latest.setdefault(event["application_id"], event)
             lines = []
             for row in rows:
                 label = "Sandbox" if str(row.get("acknowledgement_number") or "").startswith("DEMO-") else "Recorded status"
-                lines.append(f"{row['application_code']} — {label}: {row['status'].replace('_', ' ')}")
+                event = latest.get(row.get("id"), {})
+                advice = ""
+                if event.get("source") in {"gmail", "gmail_sandbox"} and event.get("status") == row["status"]:
+                    label = "Sandbox Gmail notification" if event["source"] == "gmail_sandbox" else "Gmail notification"
+                    details = event.get("gmail_details") or {}
+                    if details.get("action"):
+                        advice = ". See the email request in Checklists."
+                    if details.get("deadline"):
+                        advice += f" Reported deadline {details['deadline']}."
+                lines.append(f"{row['application_code']} — {label}: {row['status'].replace('_', ' ')}{advice}")
             generated = {
+                "local_tracking": True,
                 "content": "\n\n".join(lines) or "You have no saved AidFlow application packages.",
                 "actions": [{"label": "View applications", "href": "/applications", "external": False}],
             }
@@ -134,6 +152,7 @@ class AssistantService:
         else:
             generated = self.provider.generate_response(clean_question, context)
         metadata = {
+            "local_tracking": generated.get("local_tracking", False),
             "scheme_cards": generated.get("scheme_cards", []),
             "actions": generated.get("actions", []),
         }

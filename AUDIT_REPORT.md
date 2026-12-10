@@ -1,5 +1,10 @@
 # AidFlow AI review audit · 1 December 2026
 
+## Gmail implementation review · 10 December 2026
+
+**PARTIALLY VERIFIED.** Server-side OAuth, automatic polling, ownership checks and transactional ingestion are implemented in the working tree. The dedicated PostgreSQL integration exercise uses all repository migrations and the real status RPC. Hosted database deployment and grants are **VERIFIED** under migration 20261210124334. Live Google consent, delivery and Chrome verification require the host rehearsal. The December 1 webhook rehearsal below is historical evidence for a different inbound path. [Gmail test report](GMAIL_TRACKING_TEST_REPORT.md) · [Coverage and architecture](GMAIL_TRACKING_ARCHITECTURE.md)
+
+
 **The three faculty workflows were exercised against the configured Supabase project.** A synthetic file passed a profile comparison, an application package survived a browser reload, and an authenticated test event updated the open browser timeline. Government submission, an authorized department status feed, and SMTP delivery remain external dependencies. The manual rehearsal, login location, startup commands, and synthetic fixtures are in [FINAL_REVIEW_DEMO.md](FINAL_REVIEW_DEMO.md).
 
 ## Starting point and environment
