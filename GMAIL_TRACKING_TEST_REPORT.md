@@ -1,8 +1,28 @@
-# Gmail tracking verification · 10 December 2026
+# Gmail tracking verification · December 11, 2026
 
-**Overall — PARTIALLY VERIFIED.** AidFlow implements the real Google OAuth and Gmail REST protocols. Offline transport, worker and PostgreSQL tests passed. The hosted schema was subsequently deployed and inspected through the remote connector. Live Google consent and mailbox delivery still await a citizen’s browser session.
+**VERIFIED for real Gmail acquisition of synthetic communications.** The operator completed Google consent on the review Mac (frontend 5174, backend 8012) and observed both updates in the application timeline. Independent hosted database reads on December 11 confirmed their provenance, owner, receipts and side effects. The test used the controlled sandbox sender. It establishes no department sender or decision template.
 
-## Results
+| December 10 event time (IST) | Persisted stage and evidence | Matching receipt | Owner notification (IST) | Event-linked task |
+|---|---|---|---|---|
+| 18:24:09 | Query Raised, sandbox Gmail, explicit income-certificate request | 1 changed | 18:24:50, query raised | 1, due 2027-01-15 |
+| 18:32:11 | Under Government Review, sandbox Gmail | 1 changed | 18:33:03, under review | 0 |
+
+The application’s saved status is `under_government_review`. Receipts matched the stored Gmail message IDs, connection and application. Notifications matched application ID, status, owner and sandbox source. The checklist matched the query event, scheme and owner. The UI source label observed by the operator was **Sandbox demonstration via Gmail**. This report omits mailbox addresses, provider IDs and original document content.
+
+| Final check | Result | Evidence |
+|---|---|---|
+| Persistence and isolation | VERIFIED | Separate hosted reads the next day returned the same records. Under PostgreSQL’s authenticated role with the owner subject, counts were 1 application, 2 events, 2 notifications and 1 task. Repeating the same target-ID reads with another subject yielded four zeros. The anonymous and authenticated roles lack direct SELECT access on all three Gmail tables. |
+| Controlled replay | PARTIALLY VERIFIED | One dedicated connection had its history cursor cleared and next run scheduled at 11:23:22 IST on December 11. The receipts were retained. Subsequent reads still showed 2 events, 2 receipts, 2 notifications and 1 task. Last success remained December 10 at 18:35:28 IST and the cursor was empty. Live replay completion is BLOCKED pending the next successful host worker pass. In a separate hosted SQL check, the service replayed both original message IDs through the ingestion RPC under a temporary dedicated lease. Both returned duplicate. The test rolled back its lease. The disposable SQL transaction replay also passed. |
+| Regression | VERIFIED | 154 pytest cases passed, including category and legacy-record regressions. The 36 unittest-compatible tests also passed and are a subset of that suite. The PGlite transaction harness passed and pip check found no broken requirements. Vite 6.4.3 built the frontend with 2,740 modules. |
+| Communication sources | PARTIALLY VERIFIED | React rendered the shipped component with the backend catalog. All 12 list items contained a scheme, channel description and portal link inside a native, initially collapsed details element. Expand the section before copying. Chrome exited before a new browser/clipboard check could run. The exact clipboard cause remains unconfirmed. |
+| Historical Aadhaar result | VERIFIED for defect and regression | The stored upload category was Aadhaar and the old result was a preliminary match. A targeted query found exam-related text and an Aadhaar mention, without a corroborating card heading or issuer. New OCR and legacy reads apply the printed-category check. Tests cover valid card text, incidental mentions, exam text and legacy requirement checks. Historical package snapshots retain the original decision. |
+| Browser refresh | PARTIALLY VERIFIED | The operator observed both timeline entries. Database persistence was independently verified. An independent browser reload was unavailable in the managed session. |
+
+To finish the live replay, leave the configured backend running, wait for a rebuilt history cursor and a successful sync after the rescan request, then repeat the application-scoped counts in the [faculty guide](FINAL_REVIEW_DEMO.md#gmail-faculty-demonstration). The expected counts are 2/2/2/1. An unchanged count with an old sync time is insufficient.
+
+The following table records the **earlier pre-rehearsal checks**. Its browser and OAuth blockers describe that earlier session.
+
+## Earlier implementation and deployment checks · December 10
 
 | Check | Classification | Observation |
 |---|---|---|
@@ -57,8 +77,3 @@ The SQL fixture and HTTP fixture exercise separate boundaries. Testing same-mess
 | Frontend | `frontend/src/components/applications/GmailTrackingPanel.jsx` | `ApplicationCard.jsx`, `ApplicationTimeline.jsx`, `ExternalStatusPanel.jsx` in the same directory; `frontend/src/components/layout/Topbar.jsx`, `frontend/src/pages/ApplicationsPage.jsx`, `frontend/src/pages/DashboardPage.jsx`, `frontend/.env.example` |
 | Tests | `backend/tests/test_gmail.py`, `backend/tests/gmail_transactions.cjs` | — |
 | Documentation | `GMAIL_SETUP.md`, `GMAIL_TRACKING_ARCHITECTURE.md`, `GMAIL_TRACKING_TEST_REPORT.md` | `README.md`, `AUDIT_REPORT.md`, `FINAL_REVIEW_DEMO.md`, `n8n/README.md` |
-
-Initial HEAD was `8bb49ac` on master. The existing edits in FINAL_REVIEW_DEMO.md, ExternalStatusPanel.jsx and ApplicationsPage.jsx were extended in place. The pre-existing AnalyticsPage.jsx changes and the untracked December 3 PM-JAY portal migration were preserved. No live credentials were added to the checkout, and no commit or push was made.
-
-Suggested commit subject after approval: `feat: track application updates through consent-based Gmail sync`.
-

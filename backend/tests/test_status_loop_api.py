@@ -45,6 +45,7 @@ class StatusLoopAPITests(unittest.IsolatedAsyncioTestCase):
             **self.supabase.rows["documents"][0], "id": "doc-2", "document_category": "aadhaar",
         })
         self.supabase.rows["ocr_results"].append({
+            "raw_text": "Aadhaar Card\nName: Asha Rao\nXXXX-XXXX-1234",
             "document_id": "doc-2", "verification_status": "verified", "extracted_fields": {"name": "Asha Rao"},
         })
         response = await client.post(

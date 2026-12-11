@@ -138,7 +138,7 @@ const DocumentVerificationPanel = ({ document }) => {
 
       <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
         <span>
-          Type: <strong className="text-foreground capitalize">{(document.doc_type || document.document_category || 'unknown').replaceAll('_', ' ')}</strong>
+          Selected category · <strong className="text-foreground capitalize">{(document.doc_type || document.document_category || 'unknown').replaceAll('_', ' ')}</strong>
         </span>
         {confidencePct !== null && (
           <span>

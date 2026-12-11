@@ -37,7 +37,7 @@ const isDocProcessing = (doc) =>
 
 const DocumentCard = ({ doc, onDelete, onReverify, onReupload }) => {
   const FileIcon = getFileIcon(doc.file_type);
-  const docTypeValue = doc.doc_type || doc.document_category || 'aadhaar';
+  const docTypeValue = doc.doc_type || doc.document_category || 'Unspecified';
   const categoryLabel = DOC_TYPES.find((c) => c.value === docTypeValue)?.label || docTypeValue.replaceAll('_', ' ');
   const badge = resolveVerificationBadge(doc);
   const StatusIcon = badge.icon;
@@ -67,7 +67,7 @@ const DocumentCard = ({ doc, onDelete, onReverify, onReupload }) => {
               {badge.label}
             </span>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">{categoryLabel}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Selected category · {categoryLabel}</p>
 
           <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground">
             <span>{formatFileSize(doc.file_size_bytes)}</span>
@@ -249,7 +249,7 @@ const DocumentsPage = () => {
 
   const handleReuploadFile = (files) => {
     if (!files || files.length === 0 || !replacingDoc) return;
-    const targetDocType = replacingDoc.doc_type || replacingDoc.document_category || 'aadhaar';
+    const targetDocType = replacingDoc.doc_type || replacingDoc.document_category || docType;
     uploadAndVerify(files[0], targetDocType, replacingDoc.id);
   };
 

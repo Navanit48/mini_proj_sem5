@@ -185,6 +185,22 @@ def extract_document_fields(text: str, document_type: str) -> dict[str, Any]:
     return extracted
 
 
+def check_aadhaar_category(result: dict, category: str | None, text: str) -> None:
+    """A selected ID type and matching personal details alone cannot identify an ID card."""
+    if category != "aadhaar":
+        return
+    exam = re.search(r"\b(?:admit\s*card|hall\s*ticket|exam(?:ination)?\s+(?:centre|center|ticket)|roll\s*(?:no\b|number))", text, re.I)
+    heading = re.search(r"^\s*(?:aadhaar|aadhar|आधार)(?:[ \t]+(?:card|sample|कार्ड))?\s*$", text, re.I | re.M)
+    issuer = re.search(r"unique identification authority|uidai\.gov\.in", text, re.I)
+    identifier = re.search(r"(?<![\w])(?:x{4}|\d{4})[ -]?(?:x{4}|\d{4})[ -]?\d{4}(?![\w])", text, re.I)
+    if not exam and identifier and (heading or issuer):
+        return
+    result.update(detected_document_type=None, document_type_confidence=0)
+    if result.get("verification_status") in {"verified", "preliminary_match"}:
+        result.update(verification_status="needs_review",
+                      validation_summary="The printed text does not establish an Aadhaar card. Review the selected category.")
+
+
 def verify_document(
     text: str,
     declared_type: str,
@@ -273,7 +289,7 @@ def verify_document(
         verification_status = "preliminary_match"
         summary = "Extracted details match the available profile fields in this preliminary check."
 
-    return {
+    result = {
         "detected_document_type": detected_type,
         "document_type_confidence": round(type_confidence * 100),
         "extracted_fields": extracted,
@@ -283,3 +299,5 @@ def verify_document(
         "mismatches": mismatches,
         "warnings": list(dict.fromkeys(warnings)),
     }
+    check_aadhaar_category(result, detected_type, text)
+    return result

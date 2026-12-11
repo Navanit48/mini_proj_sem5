@@ -8,10 +8,11 @@ For the tested college review workflow, startup commands, and synthetic fixtures
 
 Citizens can link an official reference once and authorize read-only Gmail access after signing in. While FastAPI runs, a background worker retrieves supported application communications and updates the existing timeline, dashboard, notifications and explicit follow-up tasks. Supported communications can reduce repeated portal visits. Official submission remains the citizen’s responsibility.
 
-The controlled-sender format is available for a real Gmail API rehearsal with synthetic data. The Digital India Internship scheme has documented offer emails and a reference-based, subject-only review path. No production department decision template ships enabled. The worker defaults to off and a five-minute interval. The demo uses 45 seconds. The hosted Gmail schema is deployed and verified. Live consent and mailbox retrieval still require the browser rehearsal.
+On December 10, 2026, a dedicated account authorized Gmail and received two synthetic updates automatically through the real Gmail API. Supabase retained both events, two processing receipts, two owner notifications and one income-certificate request due January 15, 2027. The timeline labels these events **Sandbox demonstration via Gmail**. The demo polls every 45 seconds. The default configuration disables polling and specifies a five-minute interval when enabled. Of the twelve seeded schemes, Digital India Internship has documented offer email and supports subject-only discovery for review. No production department decision template ships enabled.
 
 - [Google Cloud setup, environment and startup](GMAIL_SETUP.md)
 - [Architecture, coverage of all twelve schemes, privacy and API routes](GMAIL_TRACKING_ARCHITECTURE.md)
+- [Academic project brief](FINAL_PROJECT_BRIEF.md)
 - [Actual verification results](GMAIL_TRACKING_TEST_REPORT.md)
 - [Faculty Gmail demonstration](FINAL_REVIEW_DEMO.md#gmail-faculty-demonstration)
 

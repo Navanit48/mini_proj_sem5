@@ -17,7 +17,7 @@ from app.config import get_settings
 from app.services.checklist_service import mark_matching_checklist_tasks_complete
 from app.services.document_verifier import _parse_date, verify_extracted_document
 from app.services.groq_extractor import extract_document_fields_with_groq, regex_extract_fields
-from app.services.document_verification import DOCUMENT_TYPES, _keyword_present
+from app.services.document_verification import DOCUMENT_TYPES, _keyword_present, check_aadhaar_category
 from app.utils.ocr_compat import save_ocr_verification
 from app.utils.storage import download_file
 from app.utils.supabase_client import get_supabase_client, safe_data
@@ -289,7 +289,7 @@ def process_document_ocr(
     user_id: str,
     storage_path: str,
     file_type: str,
-    declared_type: str = "aadhaar",
+    declared_type: str,
     started: str | None = None,
     extractor=None,
 ) -> None:
@@ -334,6 +334,7 @@ def process_document_ocr(
         if detected and declared_type not in detected:
             verification.update(verification_status="needs_review", validation_summary="Printed document type differs from the selected category.")
             verification["warnings"].append("Check the selected document category.")
+        check_aadhaar_category(verification, declared_type, sanitized_raw_text)
         if not owns_job():
             return
         verified_at = now_iso if verification["verification_status"] == "verified" else None

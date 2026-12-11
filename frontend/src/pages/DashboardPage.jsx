@@ -154,7 +154,6 @@ const DashboardPage = () => {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="font-semibold text-foreground">Latest application activity</h2>
-                  <p className="mt-1 text-xs text-muted-foreground">{stats.recent_applications?.length ? `Tracking progress · ${stats.application_progress}%` : 'Application timeline'}</p>
                 </div>
                 <Link to="/applications" className="text-xs font-medium text-primary hover:underline">All applications <ArrowRight className="inline h-3.5 w-3.5" /></Link>
               </div>

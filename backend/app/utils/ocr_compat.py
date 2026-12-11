@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.services.document_verification import check_aadhaar_category
+
 from app.utils.supabase_client import safe_data
 
 DOCUMENT_VERIFICATION_FIELDS = (
@@ -56,6 +58,8 @@ def normalize_document_row(
         )
     if normalized.get("raw_text") is None and verification and verification.get("raw_text"):
         normalized["raw_text"] = verification.get("raw_text")
+    if normalized["verification_status"] in {"verified", "preliminary_match"}:
+        check_aadhaar_category(normalized, doc_type, normalized.get("raw_text") or "")
     normalized["verification"] = verification
     return normalized
 
@@ -84,6 +88,9 @@ def normalize_ocr_result(
         normalized["warnings"] = []
     if any("Native PDF text extracted directly" in str(item) for item in normalized["warnings"]):
         normalized["confidence_score"] = None
+    if doc:
+        check_aadhaar_category(normalized, doc.get("doc_type") or doc.get("document_category"),
+                               normalized.get("raw_text") or doc.get("raw_text") or "")
     return normalized
 
 

@@ -34,7 +34,7 @@ def get_required_documents(supabase, scheme_id: str) -> list[dict[str, Any]]:
 
 def build_document_gap(supabase, user_id: str, scheme_id: str) -> dict[str, Any]:
     """Gap analysis of the user's uploaded documents against one scheme's requirements."""
-    from app.utils.ocr_compat import fetch_ocr_results_by_document_ids
+    from app.utils.ocr_compat import fetch_ocr_results_by_document_ids, normalize_document_row
 
     documents = supabase.table("documents").select(
         "*"
@@ -42,8 +42,7 @@ def build_document_gap(supabase, user_id: str, scheme_id: str) -> dict[str, Any]
     verifications = fetch_ocr_results_by_document_ids(
         supabase, [doc["id"] for doc in documents], {doc["id"]: doc for doc in documents}
     )
-    for document in documents:
-        document["verification"] = verifications.get(document["id"])
+    documents = [normalize_document_row(doc, verifications.get(doc["id"])) for doc in documents]
     return analyse_document_gap(get_required_documents(supabase, scheme_id), documents)
 
 
@@ -67,7 +66,7 @@ def _doc_category(document: dict[str, Any]) -> str | None:
 
 
 def _doc_verification(document: dict[str, Any]) -> str | None:
-    return document.get("verification_status") or (document.get("verification") or {}).get("verification_status")
+    return (document.get("verification") or {}).get("verification_status") or document.get("verification_status")
 
 
 def _candidate_status(doc, max_age, today):

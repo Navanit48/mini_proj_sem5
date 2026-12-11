@@ -24,15 +24,6 @@ const ApplicationCard = ({ application }) => (
       <span className="ml-auto">{new Date(application.submitted_at).toLocaleDateString('en-IN')}</span>
     </div>
 
-    <div className="mt-3">
-      <div className="mb-1.5 flex justify-between text-xs text-muted-foreground">
-        <span>Application progress</span><span>{application.progress}%</span>
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label="AidFlow application package progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={application.progress}>
-        <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${application.progress}%` }} />
-      </div>
-    </div>
-
     <Link
       to={`/applications/${application.id}`}
       className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"

@@ -73,10 +73,6 @@ const ApplicationsPage = () => {
                 <p className="mt-2 text-xs text-muted-foreground">Acknowledgement number: <strong className="text-foreground">{application.acknowledgement_number}</strong></p>
               )}
               <p className="mt-2 text-sm text-muted-foreground">Saved {new Date(application.submitted_at).toLocaleString('en-IN')}</p>
-              <div className="mt-5 flex items-center justify-between text-xs text-muted-foreground"><span>Application progress</span><strong className="text-foreground">{application.progress}%</strong></div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label="AidFlow application package progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={application.progress}>
-                <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${application.progress}%` }} />
-              </div>
               <p className="mt-3 text-xs text-muted-foreground">{application.tracking_only ? 'External tracking record' : `Package preparation · ${STATUS_LABELS[[...(application.timeline || [])].reverse().find(e => e.source === 'aidflow')?.status] || 'Saved'}`}</p>
             </header>
 

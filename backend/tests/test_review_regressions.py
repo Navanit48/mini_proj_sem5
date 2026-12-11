@@ -92,3 +92,15 @@ def test_poll_expires_interrupted_job_and_preserves_ownership():
     db = MemoryDatabase({"documents": [old, other]})
     assert _expire_interrupted_job(db, old)["status"] == "failed"
     assert other["status"] == "processing"
+
+
+def test_legacy_exam_document_fails_aadhaar_requirement():
+    from app.utils.ocr_compat import normalize_document_row, normalize_ocr_result
+
+    doc = {"id": "demo", "file_name": "identity.pdf", "document_category": "aadhaar",
+           "status": "completed", "verification_status": "preliminary_match"}
+    result = normalize_ocr_result({"raw_text": "Examination centre · bring Aadhaar XXXX-XXXX-1234"}, doc)
+    current = normalize_document_row(doc, result)
+    assert result["verification_status"] == current["verification_status"] == "needs_review"
+    gap = analyse_document_gap([{"doc_type": "aadhaar"}], [current])
+    assert gap["requirements"][0]["status"] == "needs_review"

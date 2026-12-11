@@ -8,7 +8,7 @@ The audit frontend is at `http://127.0.0.1:5174`, with its backend at `http://12
 
 ```bash
 cd backend
-CORS_ORIGINS=http://127.0.0.1:5174,http://localhost:5174 venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8012
+CORS_ORIGINS=http://127.0.0.1:5174,http://localhost:5174 venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8012 --no-access-log
 ```
 
 ```bash
@@ -68,7 +68,7 @@ Open the local n8n editor on port 5678. In workflow 02 attach a Header Auth cred
 
 ## Gmail faculty demonstration
 
-**Live run status — BLOCKED in the recorded environment.** This sequence uses a real mailbox and a controlled synthetic communication. It demonstrates automatic acquisition and persistence. Actual department coverage is documented in [the source registry](GMAIL_TRACKING_ARCHITECTURE.md#communication-sources-in-this-checkout).
+**December 10 live demonstration — VERIFIED for acquisition and persistence.** The operator authorized the dedicated Gmail account and saw **Sandbox demonstration via Gmail** twice. The query arrived at 18:24 IST with an income-certificate request due January 15, 2027. The review update arrived at 18:32 IST. Supabase confirmed two events, two corresponding receipts, two notifications and one task. All times below can be displayed in the browser’s local timezone. The remote rescan check is recorded separately in the [test report](GMAIL_TRACKING_TEST_REPORT.md). The [source registry](GMAIL_TRACKING_ARCHITECTURE.md#communication-sources-in-this-checkout) documents coverage.
 
 1. Complete [Gmail setup](GMAIL_SETUP.md), including the database migration, external test audience, dedicated recipient, separate controlled sender, and a 45-second poll interval. Start FastAPI on 8012 and React on 5174. Keep optional n8n email workflows inactive on a shared project.
 2. In Chrome, sign into the dedicated AidFlow account. Complete the package walkthrough above through **Ready for Government Submission** using synthetic documents and the PM-JAY package. For a real application the citizen now submits on the official portal. Keep the sandbox rehearsal off government systems.
@@ -81,18 +81,31 @@ Open the local n8n editor on port 5678. In workflow 02 attach a Header Auth cred
    ```text
    Scheme: ayushman-bharat-pmjay
    Reference: DEMO-REVIEW-4821
-   Status: Under review
+   Status: Documents required
+   Document required: Income certificate
+   Deadline: 2027-01-15
    ```
 
-6. Wait for delivery, the configured polling interval and the detail page's next five-second refresh. Leave **Sync Now** and the webhook helper unused. Expect **Under government review** with **Sandbox demonstration via Gmail**. The notification bell lists the synthetic update and the dashboard shows the active package. A review item means authentication or format checks did not pass. Record that outcome honestly.
-7. Optionally send a second fresh message with the same subject and reference and the exact status `Documents required`. Add `Document required: Income certificate` on a new line. To test deadlines, add `Deadline: 2027-01-15` or another explicitly chosen synthetic date. Check the email-sourced task in Checklists. Gmail status vocabulary also accepts `Application received`, `Correction required`, `Approved` and `Rejected`. A terminal decision closes that synthetic record.
+6. Wait for delivery, the configured polling interval and the detail page's next five-second refresh. Leave **Sync Now** and the webhook helper unused. Expect **Query Raised** with **Sandbox demonstration via Gmail**. Show the income-certificate request and its deadline in Checklists. Use a fresh future deadline for subsequent rehearsals if needed.
+7. Send a second new message with the same exact subject, scheme and reference. Set the status line to `Status: Under review` and omit the document and deadline lines. Wait for automatic retrieval. Show **Under Government Review**, both dated timeline entries and both sandbox notifications.
 8. Refresh Chrome. Confirm that the timeline still shows the event. With authorized database access, substitute the **internal application UUID** from the detail page URL in these read-only queries. Confirm the receipt and corresponding notification. Only project staff should run database queries.
 
    ```sql
-   select status, source, occurred_at, gmail_details->>'message_id' as gmail_message,
+   select status, source, occurred_at,
           gmail_details->>'received_at' as received_at
    from public.application_events
    where application_id='<application-uuid>' and source='gmail_sandbox';
+
+   select e.status, m.disposition, count(*) as receipts
+   from public.application_events e
+   join public.gmail_messages m on m.application_id=e.application_id
+     and m.message_id=e.gmail_details->>'message_id'
+   where e.application_id='<application-uuid>' and e.source='gmail_sandbox'
+   group by e.status,m.disposition;
+
+   select i.title,i.due_date from public.checklist_items i
+   join public.application_events e on e.id=i.gmail_event_id
+   where e.application_id='<application-uuid>' and e.source='gmail_sandbox';
 
    select title, is_read, sent_at from public.notifications
    where metadata->>'application_id'='<application-uuid>' and metadata->>'source'='gmail_sandbox';

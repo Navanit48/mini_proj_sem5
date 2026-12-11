@@ -1,8 +1,10 @@
 # AidFlow AI review audit · 1 December 2026
 
-## Gmail implementation review · 10 December 2026
+## Gmail implementation review · December 11, 2026
 
-**PARTIALLY VERIFIED.** Server-side OAuth, automatic polling, ownership checks and transactional ingestion are implemented in the working tree. The dedicated PostgreSQL integration exercise uses all repository migrations and the real status RPC. Hosted database deployment and grants are **VERIFIED** under migration 20261210124334. Live Google consent, delivery and Chrome verification require the host rehearsal. The December 1 webhook rehearsal below is historical evidence for a different inbound path. [Gmail test report](GMAIL_TRACKING_TEST_REPORT.md) · [Coverage and architecture](GMAIL_TRACKING_ARCHITECTURE.md)
+**VERIFIED for the controlled demonstration.** The operator completed Google consent and observed two automatic timeline updates on the review Mac. Independent hosted queries matched each event to its Gmail receipt and status notification, and matched the income-certificate task to the query event and its deadline. Transaction-scoped authenticated-role reads returned the application, events, notifications and task for the owner and zero for a different subject. Production department decision formats remain unverified.
+
+**PARTIALLY VERIFIED for replay.** The hosted rescan was queued on December 11. The last observed successful sync still predates the request. Both original Gmail IDs returned duplicate through the hosted ingestion RPC in a rollback-only check. The disposable PostgreSQL replay regression also passed. The scheme catalog rendered twelve populated rows in a React markup check. Clipboard behavior in Chrome remains unverified. Application cards, timelines and dashboard now show named stages. Aadhaar category checks now examine printed evidence before accepting a profile match, including when a legacy result is used for a new package. [Gmail test report](GMAIL_TRACKING_TEST_REPORT.md) · [Project brief](FINAL_PROJECT_BRIEF.md)
 
 
 **The three faculty workflows were exercised against the configured Supabase project.** A synthetic file passed a profile comparison, an application package survived a browser reload, and an authenticated test event updated the open browser timeline. Government submission, an authorized department status feed, and SMTP delivery remain external dependencies. The manual rehearsal, login location, startup commands, and synthetic fixtures are in [FINAL_REVIEW_DEMO.md](FINAL_REVIEW_DEMO.md).

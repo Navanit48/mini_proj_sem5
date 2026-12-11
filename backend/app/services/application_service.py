@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from app.schemas.user import UserProfileUpdate
 from app.services.document_verifier import verify_extracted_document
 from app.services.required_documents import analyse_document_gap, get_required_documents
-from app.utils.ocr_compat import fetch_ocr_results_by_document_ids
+from app.utils.ocr_compat import fetch_ocr_results_by_document_ids, normalize_document_row
 from app.utils.supabase_client import safe_data
 
 PROFILE_FIELDS = (
@@ -142,8 +142,7 @@ def create_application_preview(
     documents = documents_response.data or []
     docs_by_id = {doc["id"]: doc for doc in documents if doc.get("id")}
     verifications = _verification_by_document(supabase, list(docs_by_id.keys()), docs_by_id)
-    for doc in documents:
-        doc["verification"] = verifications.get(doc["id"])
+    documents = [normalize_document_row(doc, verifications.get(doc["id"])) for doc in documents]
     missing_profile_fields = [
         field for field in PROFILE_FIELDS
         if profile.get(field) is None or profile.get(field) == ""
@@ -184,6 +183,7 @@ def submit_application(
     document_snapshots = []
     for document in documents:
         result = verification.get(document["id"], {})
+        document = normalize_document_row(document, result)
         if (result.get("authenticity") or {}).get("signal") == "mismatch":
             raise HTTPException(status_code=422, detail="An attached document has conflicting authenticity evidence.")
         document_snapshots.append({

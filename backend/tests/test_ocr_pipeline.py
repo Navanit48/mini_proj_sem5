@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.dependencies import get_current_user
@@ -250,7 +251,13 @@ class _FakeSupabase:
         return _FakeTableQuery(self.data, name)
 
 
-def test_verified_document_completes_matching_checklist_item():
+@pytest.mark.parametrize("heading,accepted", [
+    ("Aadhaar Card", True),
+    ("Examination hall ticket\nAadhaar Card", False),
+    ("Please bring Aadhaar for verification", False),
+    ("Candidate details", False),
+])
+def test_aadhaar_category_controls_checklist_completion(heading, accepted):
     user_id = str(uuid4())
     doc_id = str(uuid4())
     checklist_id = str(uuid4())
@@ -286,7 +293,7 @@ def test_verified_document_completes_matching_checklist_item():
         patch("app.services.ocr_service.download_file", return_value=b"\xff\xd8\xff\xe0dummy"),
         patch(
             "app.services.ocr_service.extract_text_from_document",
-            return_value=("Name: Asha Rao\nDOB: 01/05/1995\n1234 5678 9012", 0.93),
+            return_value=(f"{heading}\nName: Asha Rao\nDOB: 01/05/1995\n1234 5678 9012", 0.93),
         ),
         patch(
             "app.services.ocr_service.extract_document_fields_with_groq",
@@ -297,8 +304,8 @@ def test_verified_document_completes_matching_checklist_item():
 
     doc = db.data["documents"][0]
     assert doc["status"] == "completed"
-    assert doc["verification_status"] == "verified"
+    assert doc["verification_status"] == ("verified" if accepted else "needs_review")
     assert "1234 5678" not in (doc["raw_text"] or "")
     assert "XXXX-XXXX-9012" in (doc["raw_text"] or "")
-    assert db.data["checklist_items"][0]["is_completed"] is True
-    assert db.data["checklists"][0]["status"] == "completed"
+    assert db.data["checklist_items"][0]["is_completed"] is accepted
+    assert db.data["checklists"][0]["status"] == ("completed" if accepted else "active")

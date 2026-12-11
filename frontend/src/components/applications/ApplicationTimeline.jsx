@@ -14,7 +14,6 @@ const ApplicationTimeline = ({ events = [], externalStages = [] }) => {
     title: STATUS_LABELS[event.status] || event.status,
     description: SOURCE_LABELS[event.source] ? `${event.description} (${SOURCE_LABELS[event.source]})` : event.description,
     occurredAt: event.occurred_at,
-    progress: event.progress,
     done: true,
   }));
   const external = externalStages.map((stage) => ({
@@ -22,7 +21,6 @@ const ApplicationTimeline = ({ events = [], externalStages = [] }) => {
     title: stage.title,
     description: stage.description,
     occurredAt: stage.occurred_at,
-    progress: stage.progress,
     done: false,
   }));
   const stages = [...completed, ...external];
@@ -51,12 +49,6 @@ const ApplicationTimeline = ({ events = [], externalStages = [] }) => {
               <span className="text-xs text-muted-foreground">{formatDate(stage.occurredAt)}</span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{stage.description}</p>
-            <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
-              <span className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label={`${stage.title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={stage.progress}>
-                <span className={cn('block h-full rounded-full', stage.done ? 'bg-primary' : 'bg-muted-foreground/40')} style={{ width: `${stage.progress}%` }} />
-              </span>
-              {stage.progress}%
-            </div>
           </div>
         </li>
       ))}

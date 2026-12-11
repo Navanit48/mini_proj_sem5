@@ -230,13 +230,13 @@ async def verify_document_again(
     doc = _expire_interrupted_job(supabase, doc)
     if doc["status"] == "processing":
         return {"document_id": document_id, "status": "processing", "verification_status": "pending"}
+    doc_type = _resolve_doc_type(doc.get("doc_type"), doc.get("document_category"))
     started = datetime.now(timezone.utc).isoformat()
     claimed = supabase.table("documents").update({
         "status": "processing", "verification_status": "needs_review", "verification_started_at": started,
     }).eq("id", document_id).eq("user_id", user.id).eq("status", doc["status"]).execute()
     if not claimed.data:
         raise HTTPException(status_code=409, detail="Verification state changed. Refresh the document.")
-    doc_type = doc.get("doc_type") or doc.get("document_category") or "aadhaar"
     background_tasks.add_task(
         process_document_ocr,
         document_id,
