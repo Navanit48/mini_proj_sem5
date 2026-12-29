@@ -24,6 +24,8 @@ from app.utils.supabase_client import get_supabase_client, safe_data
 
 logger = logging.getLogger(__name__)
 _ocr_engine = None
+# Limit the working raster before deskew and native inference on small containers.
+_MAX_OCR_EDGE = 1200
 
 
 class OCRProcessingError(RuntimeError):
@@ -46,12 +48,17 @@ def get_ocr_engine():
                 show_log=False,
             )
         except (ValueError, TypeError):
+            # Bound native CPU threads and avoid the default predictor crash on arm64.
+            cpu_options = {} if settings.PADDLE_USE_GPU else {
+                "device": "cpu", "cpu_threads": 1, "enable_mkldnn": False,
+            }
             _ocr_engine = PaddleOCR(
                 lang=settings.PADDLE_LANG,
                 ocr_version="PP-OCRv4",
                 use_doc_orientation_classify=False,
                 use_doc_unwarping=False,
                 use_textline_orientation=False,
+                **cpu_options,
             )
     return _ocr_engine
 
@@ -121,11 +128,14 @@ def _deskew_gray(gray: np.ndarray) -> np.ndarray:
 def preprocess_image_bytes(image_bytes: bytes) -> bytes:
     """Apply grayscale, denoise, deskew, and adaptive thresholding via OpenCV."""
     buffer = np.frombuffer(image_bytes, dtype=np.uint8)
-    image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
-    if image is None:
+    gray = cv2.imdecode(buffer, cv2.IMREAD_GRAYSCALE)
+    if gray is None:
         return image_bytes
 
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    if max(gray.shape) > _MAX_OCR_EDGE:
+        scale = _MAX_OCR_EDGE / max(gray.shape)
+        gray = cv2.resize(gray, (max(1, round(gray.shape[1] * scale)),
+                                 max(1, round(gray.shape[0] * scale))), interpolation=cv2.INTER_AREA)
     denoised = cv2.fastNlMeansDenoising(gray, None, h=10, templateWindowSize=7, searchWindowSize=21)
     deskewed = _deskew_gray(denoised)
     thresholded = cv2.adaptiveThreshold(
@@ -203,7 +213,8 @@ def extract_text_from_document(
 
                 if engine is None:
                     engine = get_ocr_engine()
-                bitmap = page.render(scale=200 / 72)  # ~200 DPI
+                scale = min(200 / 72, _MAX_OCR_EDGE / max(page.get_size()))
+                bitmap = page.render(scale=scale)
                 pil_image = bitmap.to_pil()
                 buf = io.BytesIO()
                 pil_image.save(buf, format="JPEG")

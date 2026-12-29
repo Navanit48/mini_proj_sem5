@@ -153,6 +153,9 @@ class CoreFixesTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self, page_num):
                 self._page_num = page_num
 
+            def get_size(self):
+                return 595, 842
+
             def render(self, scale=1.0):
                 return _FakeBitmap(self._page_num)
 

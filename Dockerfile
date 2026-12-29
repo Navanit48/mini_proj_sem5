@@ -24,6 +24,8 @@ RUN python -m pip install --no-cache-dir -r requirements.txt && python -m pip ch
 COPY backend/app/ ./app/
 COPY aidflow_server.py ./aidflow_server.py
 COPY --from=ui /ui/dist/ ./web/
+# Build-time package installers can create root-owned cache directories.
+RUN install -d -o aidflow -g aidflow -m 0700 "$HOME/.cache" "$HOME/.cache/paddle"
 USER aidflow
 RUN python -c 'import cv2, paddle, paddleocr, pypdfium2'
 CMD ["sh", "-c", "exec python -m uvicorn aidflow_server:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --no-access-log"]

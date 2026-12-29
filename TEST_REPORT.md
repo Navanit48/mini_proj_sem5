@@ -4,9 +4,37 @@
 
 The two-replica stack served **4,500 measured requests with zero observed errors** in the final two workload matrices. At 20 concurrent users the warm catalogue sustained 460.06 requests/s with 45.20 ms p95. Mixed reads sustained 332.13 requests/s with 86.82 ms p95. These are short local runs with simulated Auth and Storage. They cannot predict Railway capacity or hosted Supabase latency.
 
-**32 checks** · 24 PASS · 5 PARTIAL · 1 BLOCKED · 2 NOT APPLICABLE · 0 FAIL
+**32 checks** · 26 PASS · 4 PARTIAL · 0 BLOCKED · 2 NOT APPLICABLE · 0 FAIL
 
-## Scope and isolation
+## Single-container follow-up from 3918ecc
+
+The original performance measurements below remain unchanged. No load tests were repeated. The updated checklist includes this follow-up. PASS describes the local verification scope only.
+
+**Configuration.** Built the repository root Dockerfile from a clean export with the OCR fixes and disposable public build arguments. Used its default command and one Uvicorn process on a supplied PORT, running as UID 10001 with 2 CPUs and a 1 GiB memory limit. No application proxy, replicas, Redis, RQ process or external tracing. The disposable Supabase dependencies ran separately. A local gateway routed Supabase API paths only. Gmail polling stayed false. Production settings and traffic were untouched.
+
+**Authentication and isolation.** Ran GoTrue v2.200.0, Storage API v1.112.8, PostgREST v14.1 and PostgreSQL 17 with the 14 repository migrations. Email confirmation was automatic for two synthetic accounts. Registration returned 201, valid login 200, wrong password 401, refresh 200 with token rotation and logout 200. Refresh and profile access with the signed-out credentials returned 401. The second account remained usable. Chromium logged in through the UI, reloaded, restored browser state in another context, checked the owner, signed out, followed a protected URL back to login and logged into the other account. Browser tests trusted a temporary local test certificate.
+
+Direct PostgREST reads using user tokens returned one profile per account, six versus zero documents and one versus zero applications. Cross-owner API checks returned 404 for documents, verification, checklists, assistant conversations and applications. A citizen received 403 for admin latency. Both password records matched the expected hash format. The service key was absent from the web bundle. The app log scan found no matches for the synthetic credentials tested.
+
+**Optional services disabled.** Smoke checks covered scheme browsing, dashboard, eligibility check and history, checklist generation and toggle, document upload and verification, notifications, assistant conversation creation, reply and deletion, and application preview, submission, retry, listing and external status update. A submission missing required evidence returned 422. A disposable scheme without prerequisites accepted repeated submissions with the same ID and stored one application. The thirteenth failed login returned 429 without Redis. Gmail status reported automatic sync off. The AI paths used local fallback behavior. Live Groq, Gmail OAuth, hosted mail delivery and production settings were not exercised.
+
+**Native OCR.** The initial ARM64 predictor crashed with SIGSEGV during inference despite a successful image import check. Explicit single-thread CPU inference with MKL-DNN disabled resolved the crash. A separate 1654 × 2339 image-only A4 PDF then hit the 1 GiB limit and lost its OCR subprocess. Bounding the working raster to 1200 pixels on its longest edge before deskew and rendering PDFs at a bounded scale resolved that failure. Uploaded originals remain unchanged. The synthetic PDF generator initially wrote an invalid cross-reference generation number. Corrected the disposable files and confirmed that the strict PDF reader recognized both as unsigned. No signature checks were relaxed.
+
+The final ARM64 app processed all seven uploads through its normal background path. The A4 PDF verified in 10.29 s on first use including model acquisition, with 0.9773 mean confidence. The other six completed in 3.07–3.09 s each as observed by one-second status polling. Matching scans extracted income 120000. Mismatches extracted 850000 and flagged both name and annual income.
+
+| Synthetic scan | Match confidence | Mismatch confidence |
+|---|---:|---:|
+| PNG | 0.9227 | 0.9360 |
+| JPEG | 0.9227 | 0.9591 |
+| Image-only PDF | 0.9629 | 0.9453 |
+
+The app cgroup measured 73.8 MiB before the uploads and peaked at 781.0 MiB with zero OOM kills. This covers sequential clean English scans only. Monitor memory, model-download availability on cold start and accuracy on small print. The 1200-pixel bound trades detail for memory.
+
+**Regression.** The final ARM64 image passed 164 tests including three native format subtests in 9.68 s, with one dependency deprecation warning. The opt-in test runs with `AIDFLOW_TEST_PADDLE=1` and cached models. The default suite skips that model-dependent test.
+
+**Docker compatibility.** Native Linux arm64 and emulated Linux amd64 images both built from the root Dockerfile. The initial amd64 build hit a permission error when Paddle created its cache. Explicit app-user cache directories fixed the build. Both final images booted their default command under a 1 GiB cap as UID 10001, served the health endpoint and SPA with HTTP 200, and passed the private-key bundle check. Docker flagged the public anon build argument by name. No service key was supplied at build time. The full local Supabase and upload flows ran on arm64 before the cache-directory-only Dockerfile change. The emulated amd64 image passed both focused tests and all three native format subtests in 19.91 s using cached models. Hosted Railway resource usage remains unverified.
+
+## Original two-replica rehearsal
 
 - Reviewed AGENTS.md, ops/README.md and all 21 files in the initial diff from `origin/deploy/aidflow-railway` (48204ab) to the feature branch (0bd08f5). The final results include the fixes described below.
 - Used a temporary Git export with the changed sources copied in, a fresh Python 3.12.16 environment and clean npm installs. Inspected environment filenames and variable names only. The original backend and frontend environment files were excluded. Compose and rollout now read the ignored `ops/.env.rehearsal`.
@@ -15,7 +43,7 @@ The two-replica stack served **4,500 measured requests with zero observed errors
 - Applied all 14 repository migrations to a new local database with stand-ins for Supabase Auth and Storage schemas and roles. Seeded 22 disposable identities, 30 active schemes including the migration seeds and 20 approved applications with document snapshots and Gmail-style events. The fixture handled synthetic bearer identities, rejected login/registration attempts, in-memory object storage and local OTLP capture. PostgREST used the service role. Separate SQL probes exercised authenticated RLS.
 - The rehearsal used no production traffic, provider writes, Gmail polling, hosted infrastructure changes or deployment. Gmail sync was false on both replicas and the worker. The browser blocked non-loopback requests.
 
-## Measurements
+## Original two-replica measurements
 
 Each client ran one request at a time with no think time, a distinct synthetic identity and a shared HTTPX connection pool. A barrier started each group through Caddy after eight warmups per matrix. Times include response transfer and verification. Throughput uses wall time. Percentiles use nearest rank and were recomputed from individual samples. Memory shows separate peaks for api1 and api2 from cgroup v2 `memory.current` sampled every 50 ms inside each container. Peaks include the sampler and cache and may occur at different times.
 
@@ -53,8 +81,8 @@ The ops checklist groups several numbers together. The labels below assign the d
 | 11 | Empty state | PASS | No-match search showed the empty state. Show all returned to page one. |
 | 12 | Error recovery | PASS | Forced 503 on page two, then Retry loaded page two. Delayed and failure scenarios used intercepted browser responses. |
 | 13 | Transitions | PASS | Page fade active under normal motion and disabled under reduced motion. Scope is the new page fade. |
-| 14 | Password hashing | BLOCKED | Supabase Auth owns password storage. Provider internals were unavailable to the local fixture. No application-side hash added. |
-| 15 | Authentication | PARTIAL | Missing and rejected bearer identities got 401. All 40 concurrent profile reads across 20 identities matched. Successful provider login, refresh and revocation remain unverified. |
+| 14 | Password hashing | PASS | Local Supabase Auth stored two 60-character bcrypt-format password hashes. No application-side hashing. Hosted provider configuration was outside scope. |
+| 15 | Authentication | PASS | Local GoTrue verified signup, login, refresh rotation, logout, rejection of revoked credentials, browser restoration and account switching. The original fixture also passed 40 concurrent profile reads. |
 | 16 | Secure cookies | PARTIAL | HTTPS OAuth binding cookie test checked Secure, HttpOnly, SameSite=Lax, path, lifetime and no-store. Main sessions remain JS-accessible bearer sessions. |
 | 17 | Secrets and private responses | PASS | No private canary or credential pattern in 18 plain web files. The vendor chunk contains a literal key prefix only. No environment or key files under /srv. Validation errors now omit raw inputs. API headers include private, no-store and request IDs. |
 | 18 | RBAC and account isolation | PASS | Citizen got 403 on admin statistics and writes, admin got 200 on statistics. Profile input could not elevate role. Other owner got 404 on application, document and verification. SQL showed 20 vs 0 applications and events, one profile per user and no direct role update privilege. |
@@ -84,7 +112,7 @@ The ops checklist groups several numbers together. The labels below assign the d
 
 ## Remaining risks
 
-- Validate hosted sign-in, refresh, logout, real provider RLS grants and storage policies in a separate test project before release. Confirm the session model and CSRF requirements before considering HttpOnly auth cookies. The fixture does not verify JWT signatures.
-- Separate production queue persistence from cache eviction. Cache invalidation during outages can leave stale results until TTL, and fallback limits are per process. Per-identity limits still need ingress protection. Validate scanned OCR, real provider timeouts and load from pending applications separately.
+- Verify hosted settings such as email confirmation, grants and storage policies separately from the local GoTrue and Storage tests. Confirm the session model and CSRF requirements before considering HttpOnly auth cookies. The original fixture did not verify JWT signatures. The follow-up used real local Auth and PostgREST with disposable signing keys.
+- Separate production queue persistence from cache eviction. Cache invalidation during outages can leave stale results until TTL, and fallback limits are per process. Per-identity limits still need ingress protection. Validate real-world scan quality, external provider timeouts and load from pending applications separately.
 - Configure and rehearse retention, Auth and object recovery, cross-replica alerts and deployment rollback separately. Other existing application logs were outside the telemetry probe. Dependency warnings included Recharts 2.x deprecation and FastAPI's deprecated OpenTelemetry logs import.
 - Rehearsal containers, project volumes, networks and locally generated image tags were removed. Docker dependency layers and package caches may remain. No production rollout was attempted.
