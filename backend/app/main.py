@@ -4,14 +4,14 @@ AidFlow AI - FastAPI Application Entry Point
 
 import asyncio
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
 from app.runtime import ApiTelemetry, latency, start_tracing
 from app.dependencies import require_admin
-from fastapi import Depends
 
 from app.config import get_settings
 from app.routers import (
@@ -63,6 +63,15 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request, error):
+        # Missing fields can make the default handler echo the entire request body.
+        details = [
+            {key: issue[key] for key in ("loc", "msg", "type") if key in issue}
+            for issue in error.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": details})
 
     @app.exception_handler(httpx.TransportError)
     async def upstream_unavailable(_request, _error):

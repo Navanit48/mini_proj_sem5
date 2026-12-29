@@ -4,7 +4,6 @@ Handles registration, login, logout, and token refresh via Supabase Auth.
 """
 
 import logging
-from app.runtime import enforce_limit
 
 import httpx
 from fastapi import APIRouter, HTTPException, status, Depends, Body
@@ -13,6 +12,7 @@ from supabase_auth.errors import AuthError, AuthRetryableError
 from app.schemas.user import UserRegister, UserLogin, AuthResponse, UserProfileUpdate, UserProfileResponse
 from app.utils.supabase_client import get_supabase_client, get_supabase_anon_client, safe_data
 from app.dependencies import get_current_user, security
+from app.runtime import enforce_limit
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -28,9 +28,9 @@ def _is_connection_error(exc: Exception) -> bool:
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-async def register(data: UserRegister):
+def register(data: UserRegister):
     """Register a new user via Supabase Auth."""
-    await enforce_limit("register:" + data.email.strip().casefold(), 5)
+    enforce_limit("register:" + data.email.strip().casefold(), 5)
     stage = "Supabase client initialization"
     try:
         auth_client = get_supabase_anon_client()
@@ -62,9 +62,9 @@ async def register(data: UserRegister):
 
 
 @router.post("/login", response_model=AuthResponse)
-async def login(data: UserLogin):
+def login(data: UserLogin):
     """Login via Supabase Auth."""
-    await enforce_limit("login:" + data.email.strip().casefold(), 12)
+    enforce_limit("login:" + data.email.strip().casefold(), 12)
     try:
         auth_client = get_supabase_anon_client()
         response = auth_client.auth.sign_in_with_password({
@@ -96,7 +96,7 @@ async def login(data: UserLogin):
 
 
 @router.post("/logout")
-async def logout(
+def logout(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     user=Depends(get_current_user),
 ):
@@ -109,7 +109,7 @@ async def logout(
 
 
 @router.post("/refresh", response_model=AuthResponse)
-async def refresh_token(refresh_token: str = Body(embed=True)):
+def refresh_token(refresh_token: str = Body(embed=True)):
     """Refresh access token."""
     try:
         supabase = get_supabase_anon_client()
@@ -126,7 +126,7 @@ async def refresh_token(refresh_token: str = Body(embed=True)):
 
 
 @router.get("/me")
-async def get_me(user=Depends(get_current_user)):
+def get_me(user=Depends(get_current_user)):
     """Get current authenticated user's profile."""
     try:
         supabase = get_supabase_client()
@@ -159,7 +159,7 @@ async def get_me(user=Depends(get_current_user)):
 
 
 @router.put("/profile", response_model=UserProfileResponse)
-async def update_profile(data: UserProfileUpdate, user=Depends(get_current_user)):
+def update_profile(data: UserProfileUpdate, user=Depends(get_current_user)):
     """Update the authenticated user's saved profile."""
     try:
         supabase = get_supabase_client()

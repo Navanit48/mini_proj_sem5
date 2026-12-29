@@ -5,7 +5,7 @@ x-app: &app
     args:
       SUPABASE_URL: ${SUPABASE_URL:?required}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?required}
-  env_file: ../backend/.env
+  env_file: ./.env.rehearsal
   environment:
     REDIS_URL: redis://redis:6379/0
     OCR_QUEUE_URL: redis://redis:6379/1

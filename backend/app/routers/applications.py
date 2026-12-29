@@ -24,14 +24,14 @@ router = APIRouter()
 
 
 @router.post("/preview", response_model=ApplicationPreviewResponse)
-async def preview_application(data: ApplicationPreviewRequest, user=Depends(get_current_user)):
+def preview_application(data: ApplicationPreviewRequest, user=Depends(get_current_user)):
     return create_application_preview(
         get_supabase_client(), user.id, data.scheme_id, data.eligibility_check_id
     )
 
 
 @router.post("", response_model=ApplicationResponse, status_code=status.HTTP_201_CREATED)
-async def create_application(
+def create_application(
     data: ApplicationSubmitRequest,
     user=Depends(get_current_user),
 ):
@@ -49,13 +49,13 @@ async def create_application(
 
 
 @router.get("", response_model=ApplicationListResponse)
-async def list_user_applications(user=Depends(get_current_user)):
+def list_user_applications(user=Depends(get_current_user)):
     applications = list_applications(get_supabase_client(), user.id)
     return {"applications": applications, "total": len(applications)}
 
 
 @router.post("/{application_id}/external-status", response_model=ApplicationResponse)
-async def record_external_status(
+def record_external_status(
     application_id: str,
     data: ExternalStatusUpdate,
     user=Depends(get_current_user),
@@ -78,5 +78,5 @@ async def record_external_status(
 
 
 @router.get("/{application_id}", response_model=ApplicationResponse)
-async def application_detail(application_id: str, user=Depends(get_current_user)):
+def application_detail(application_id: str, user=Depends(get_current_user)):
     return get_application(get_supabase_client(), user.id, application_id)

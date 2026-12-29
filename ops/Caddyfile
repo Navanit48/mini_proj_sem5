@@ -1,6 +1,15 @@
 :80 {
     reverse_proxy api1:8000 api2:8000 {
         lb_policy round_robin
+        lb_try_duration 2s
+        lb_retry_match {
+            method GET HEAD
+        }
+        fail_duration 10s
+        max_fails 1
+        transport http {
+            dial_timeout 1s
+        }
         health_uri /health
         health_interval 10s
         health_timeout 3s

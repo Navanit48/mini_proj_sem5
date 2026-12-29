@@ -143,6 +143,12 @@ const SchemesPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
+  const changePage = (nextPage) => {
+    // Keep the page indicator and cards in sync during the search debounce.
+    if (nextPage !== page) setLoading(true);
+    setPage(nextPage);
+  };
+
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -202,7 +208,7 @@ const SchemesPage = () => {
             type="text"
             placeholder="Search schemes by name..."
             value={searchQuery}
-            onChange={(e) => { setPage(1); setSearchQuery(e.target.value); }}
+            onChange={(e) => { changePage(1); setSearchQuery(e.target.value); }}
             aria-label="Search schemes by name"
             className="w-full pl-10 pr-4 py-2.5 bg-secondary/50 border border-border/50 rounded-xl text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/40 transition-all"
             id="schemes-search"
@@ -210,7 +216,7 @@ const SchemesPage = () => {
           {searchQuery && (
             <button
               type="button"
-              onClick={() => { setPage(1); setSearchQuery(''); }}
+              onClick={() => { changePage(1); setSearchQuery(''); }}
               aria-label="Clear scheme search"
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             >
@@ -227,7 +233,7 @@ const SchemesPage = () => {
             key={cat}
             type="button"
             aria-pressed={selectedCategory === cat}
-            onClick={() => { setPage(1); setSelectedCategory(cat); }}
+            onClick={() => { changePage(1); setSelectedCategory(cat); }}
             className={cn(
               'px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 border',
               selectedCategory === cat
@@ -272,9 +278,9 @@ const SchemesPage = () => {
       )}
       {total > PAGE_SIZE && (
         <nav aria-label="Scheme pages" className="flex flex-wrap items-center justify-center gap-4 text-sm">
-          <button disabled={loading || page === 1} className="p-3 disabled:opacity-40" onClick={() => setPage(page - 1)}>Previous</button>
+          <button disabled={loading || page === 1} className="p-3 disabled:opacity-40" onClick={() => changePage(page - 1)}>Previous</button>
           <span aria-live="polite">Page {page} of {Math.ceil(total / PAGE_SIZE)}</span>
-          <button disabled={loading || page * PAGE_SIZE >= total} className="p-3 disabled:opacity-40" onClick={() => setPage(page + 1)}>Next</button>
+          <button disabled={loading || page * PAGE_SIZE >= total} className="p-3 disabled:opacity-40" onClick={() => changePage(page + 1)}>Next</button>
         </nav>
       )}
     </motion.div>

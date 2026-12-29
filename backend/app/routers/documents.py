@@ -4,15 +4,13 @@ File upload, listing, verification status, and deletion.
 """
 
 import os
-from starlette.concurrency import run_in_threadpool
-from app.runtime import enforce_limit
-from app.services.verification_queue import enqueue
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 
 from app.config import get_settings
 from app.dependencies import get_current_user
+from app.runtime import enforce_limit
 from app.schemas.document import (
     ALLOWED_DOC_TYPES,
     DocumentDetailResponse,
@@ -22,6 +20,7 @@ from app.schemas.document import (
 )
 from app.services.ocr_service import process_document_ocr
 from app.services.ocr_worker import extract_in_worker
+from app.services.verification_queue import enqueue
 from app.utils.ocr_compat import (
     fetch_ocr_result_for_document,
     fetch_ocr_results_by_document_ids,
@@ -102,7 +101,7 @@ def _validate_upload_file(file: UploadFile, file_bytes: bytes) -> str:
 
 
 @router.post("/upload", response_model=DocumentResponse, status_code=201)
-async def upload_document(
+def upload_document(
     file: UploadFile = File(...),
     doc_type: str | None = Form(default=None),
     document_category: str | None = Form(default=None),
@@ -110,7 +109,7 @@ async def upload_document(
 ):
     """Upload a JPG, PNG, or PDF document (max 5 MB) with status pending."""
     resolved_doc_type = _resolve_doc_type(doc_type, document_category)
-    file_bytes = await file.read(get_settings().MAX_UPLOAD_SIZE_MB * 1024 * 1024 + 1)
+    file_bytes = file.file.read(get_settings().MAX_UPLOAD_SIZE_MB * 1024 * 1024 + 1)
     content_type = _validate_upload_file(file, file_bytes)
 
     storage_path = upload_file(user.id, file_bytes, content_type)
@@ -156,7 +155,7 @@ async def upload_document(
 
 
 @router.get("", response_model=DocumentListResponse)
-async def list_documents(user=Depends(get_current_user)):
+def list_documents(user=Depends(get_current_user)):
     """List all documents for the current user."""
     supabase = get_supabase_client()
     response = supabase.table("documents").select("*").eq(
@@ -178,7 +177,7 @@ async def list_documents(user=Depends(get_current_user)):
 
 
 @router.get("/{document_id}", response_model=DocumentDetailResponse)
-async def get_document(document_id: str, user=Depends(get_current_user)):
+def get_document(document_id: str, user=Depends(get_current_user)):
     """Get document details, verification state, and a signed viewing URL."""
     supabase = get_supabase_client()
     response = supabase.table("documents").select("*").eq(
@@ -196,7 +195,7 @@ async def get_document(document_id: str, user=Depends(get_current_user)):
 
 
 @router.get("/{document_id}/status", response_model=DocumentStatusResponse)
-async def get_document_status(document_id: str, user=Depends(get_current_user)):
+def get_document_status(document_id: str, user=Depends(get_current_user)):
     """Pollable status endpoint for document OCR and verification."""
     supabase = get_supabase_client()
     response = supabase.table("documents").select("*").eq(
@@ -214,13 +213,13 @@ async def get_document_status(document_id: str, user=Depends(get_current_user)):
 
 
 @router.post("/{document_id}/verify", status_code=202)
-async def verify_document_again(
+def verify_document_again(
     document_id: str,
     background_tasks: BackgroundTasks,
     user=Depends(get_current_user),
 ):
     """Queue OCR, Groq extraction, and profile verification in the background."""
-    await enforce_limit(f"ocr:{user.id}", 10)
+    enforce_limit(f"ocr:{user.id}", 10)
     supabase = get_supabase_client()
     response = supabase.table("documents").select("*").eq(
         "id", document_id
@@ -244,7 +243,7 @@ async def verify_document_again(
         raise HTTPException(status_code=409, detail="Verification state changed. Refresh the document.")
     if os.getenv("OCR_QUEUE_URL"):
         try:
-            await run_in_threadpool(enqueue, document_id, user.id, started)
+            enqueue(document_id, user.id, started)
         except Exception:
             supabase.table("documents").update({
                 "status": "failed", "verification_status": "needs_review",
@@ -264,7 +263,7 @@ async def verify_document_again(
 
 
 @router.delete("/{document_id}")
-async def delete_document(document_id: str, user=Depends(get_current_user)):
+def delete_document(document_id: str, user=Depends(get_current_user)):
     """Delete a document and its storage file."""
     supabase = get_supabase_client()
     response = supabase.table("documents").select("*").eq(

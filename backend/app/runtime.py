@@ -11,7 +11,6 @@ from functools import lru_cache
 from uuid import uuid4
 
 from fastapi import HTTPException
-from starlette.concurrency import run_in_threadpool
 
 log = logging.getLogger("uvicorn.error")
 _lock = threading.Lock()
@@ -65,8 +64,8 @@ def _limited(identity, limit):
     return count > limit
 
 
-async def enforce_limit(identity, limit):
-    if await run_in_threadpool(_limited, identity, limit):
+def enforce_limit(identity, limit):
+    if _limited(identity, limit):
         raise HTTPException(429, "Too many requests. Try again shortly.",
                             headers={"Retry-After": str(60 - int(time.time()) % 60)})
 
@@ -108,7 +107,10 @@ class ApiTelemetry:
                 return
             recorded = True
             ms = round((time.perf_counter() - started) * 1000, 2)
-            route = getattr(scope.get("route"), "path", "unknown")
+            # Included FastAPI routers keep only the relative path on scope["route"].
+            context = scope.get("fastapi", {}).get("effective_route_context")
+            route = (getattr(context, "path_format", None)
+                     or getattr(scope.get("route"), "path", None) or "unknown")
             with _lock:
                 _latencies.append(ms)
             if span:

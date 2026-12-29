@@ -7,23 +7,21 @@ import httpx
 from supabase_auth.errors import AuthRetryableError
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from app.utils.supabase_client import get_supabase_anon_client, get_supabase_client, safe_data
+from app.utils.supabase_client import get_token_verifier, get_supabase_client, safe_data
 
 security = HTTPBearer()
 
 
-async def get_current_user(
+def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """
     Verify the JWT token via Supabase Auth and return the user object.
     Raises 401 if token is invalid or expired.
     """
-    supabase = get_supabase_anon_client()
-
     try:
         token = credentials.credentials
-        user_response = supabase.auth.get_user(token)
+        user_response = get_token_verifier()(token)
         if not user_response or not user_response.user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -41,7 +39,7 @@ async def get_current_user(
         )
 
 
-async def require_admin(user=Depends(get_current_user)):
+def require_admin(user=Depends(get_current_user)):
     """
     Ensure the current user has admin role.
     Raises 403 if not admin.

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 case "${1:-}" in api1|api2) service=$1;; *) echo 'Pass api1 or api2'; exit 2;; esac
-dc=(docker compose --env-file ../backend/.env -f compose.yaml)
+dc=(docker compose --env-file .env.rehearsal -f compose.yaml)
 id=$("${dc[@]}" ps -q "$service")
 test -n "$id"
 test "$(docker inspect -f '{{.State.Health.Status}}' "$id")" = healthy

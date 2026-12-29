@@ -25,6 +25,19 @@ def get_supabase_anon_client() -> Client:
     return create_client(settings.SUPABASE_URL, settings.SUPABASE_ANON_KEY)
 
 
+@lru_cache()
+def get_token_verifier():
+    """Pool verification connections only. Sign-in and refresh use separate clients."""
+    settings = get_settings()
+    client = create_client(
+        settings.SUPABASE_URL,
+        settings.SUPABASE_ANON_KEY,
+        options=ClientOptions(auto_refresh_token=False, persist_session=False,
+                              httpx_client=httpx.Client(timeout=5.0)),
+    )
+    return client.auth.get_user
+
+
 def safe_data(response):
     """Return response.data safely when postgrest maybe_single() returns None."""
     return response.data if response is not None else None
