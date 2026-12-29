@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from app.assets import BuildAssets
 
 from app.main import app
 
@@ -36,4 +36,4 @@ for route in (
 ):
     app.add_api_route(route, react_page, methods=["GET", "HEAD"], include_in_schema=False)
 
-app.mount("/", StaticFiles(directory=WEB), name="aidflow_assets")
+app.mount("/", BuildAssets(directory=WEB), name="aidflow_assets")

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import AssistantLauncher from '../assistant/AssistantLauncher';
 
 const MainLayout = () => {
+  const { pathname } = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const mobileMenuButtonRef = useRef(null);
   const mobileCloseButtonRef = useRef(null);
@@ -50,7 +51,7 @@ const MainLayout = () => {
           onMenuClick={() => setMobileNavOpen((open) => !open)}
         />
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="max-w-[1360px] mx-auto">
+          <div key={pathname} className="aidflow-page max-w-[1360px] mx-auto">
             <Outlet />
           </div>
         </main>

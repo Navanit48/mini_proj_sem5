@@ -117,3 +117,9 @@
     background: hsl(228, 12%, 28%);
   }
 }
+
+main { scrollbar-gutter: stable; }
+@media (prefers-reduced-motion: no-preference) {
+  .aidflow-page { animation: aidflow-enter 160ms ease-out; }
+  @keyframes aidflow-enter { from { opacity: 0; } to { opacity: 1; } }
+}

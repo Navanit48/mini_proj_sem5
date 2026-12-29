@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import {
   Search, ChevronDown, ExternalLink, Calendar,
-  Building2, MapPin, Loader2, ShieldCheck, X
+  Building2, MapPin, ShieldCheck, X
 } from 'lucide-react';
 import api from '../lib/api';
 import { cn } from '../lib/utils';
@@ -41,7 +41,7 @@ const SchemeCard = ({ scheme, index }) => {
     >
       <div className="p-5 sm:p-6">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
           <div className={cn('px-2.5 py-1 rounded-lg text-[11px] font-semibold border', colors.bg, colors.text, colors.border)}>
             {scheme.category}
           </div>
@@ -131,7 +131,11 @@ const SchemeCard = ({ scheme, index }) => {
   );
 };
 
+const PAGE_SIZE = 6;
+
 const SchemesPage = () => {
+  const [page, setPage] = useState(1);
+  const [retry, setRetry] = useState(0);
   const [schemes, setSchemes] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -141,14 +145,15 @@ const SchemesPage = () => {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     const fetchSchemes = async () => {
       setLoading(true);
       setError('');
       try {
-        const params = { per_page: 50 };
+        const params = { page, per_page: PAGE_SIZE };
         if (selectedCategory !== 'All') params.category = selectedCategory;
         if (searchQuery.trim()) params.search = searchQuery.trim();
-        const response = await api.get('/schemes', { params });
+        const response = await api.get('/schemes', { params, signal: controller.signal });
         if (active) {
           setSchemes(response.data.schemes || []);
           setTotal(response.data.total || 0);
@@ -167,9 +172,10 @@ const SchemesPage = () => {
     const timer = setTimeout(fetchSchemes, searchQuery ? 250 : 0);
     return () => {
       active = false;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery, page, retry]);
 
   return (
     <motion.div
@@ -184,7 +190,7 @@ const SchemesPage = () => {
           Discover Schemes
         </h1>
         <p className="text-sm text-muted-foreground mt-1.5">
-          Browse {total} government welfare schemes. Find what you're eligible for.
+          Browse {loading ? '…' : total} government welfare schemes. Find what you're eligible for.
         </p>
       </div>
 
@@ -196,7 +202,7 @@ const SchemesPage = () => {
             type="text"
             placeholder="Search schemes by name..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setPage(1); setSearchQuery(e.target.value); }}
             aria-label="Search schemes by name"
             className="w-full pl-10 pr-4 py-2.5 bg-secondary/50 border border-border/50 rounded-xl text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/40 transition-all"
             id="schemes-search"
@@ -204,7 +210,7 @@ const SchemesPage = () => {
           {searchQuery && (
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
+              onClick={() => { setPage(1); setSearchQuery(''); }}
               aria-label="Clear scheme search"
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             >
@@ -221,7 +227,7 @@ const SchemesPage = () => {
             key={cat}
             type="button"
             aria-pressed={selectedCategory === cat}
-            onClick={() => setSelectedCategory(cat)}
+            onClick={() => { setPage(1); setSelectedCategory(cat); }}
             className={cn(
               'px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 border',
               selectedCategory === cat
@@ -236,16 +242,26 @@ const SchemesPage = () => {
 
       {/* Schemes Grid */}
       {loading ? (
-        <div className="flex items-center justify-center h-48">
-          <Loader2 className="w-7 h-7 animate-spin text-primary" />
+        <div role="status" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <span className="sr-only">Loading schemes</span>
+          {Array.from({ length: PAGE_SIZE }, (_, i) => (
+            <div key={i} aria-hidden="true" className="min-h-[23rem] rounded-2xl border border-border/50 bg-card p-6 space-y-5 motion-safe:animate-pulse">
+              <div className="w-24 h-6 rounded-lg bg-secondary" />
+              <div className="w-4/5 h-6 rounded bg-secondary" />
+              <div className="h-12 rounded bg-secondary/60" />
+              <div className="h-16 rounded-xl bg-emerald-500/10" />
+              <div className="h-16 rounded-xl bg-secondary/60" />
+            </div>
+          ))}
         </div>
       ) : error ? (
-        <p role="alert" className="text-sm text-red-400">{error}</p>
+        <p role="alert">{error} <button className="underline" onClick={() => setRetry(n => n + 1)}>Retry</button></p>
       ) : schemes.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-48 text-center">
-          <Search className="w-10 h-10 text-muted-foreground/30 mb-3" />
-          <p className="text-muted-foreground font-medium">No schemes found</p>
-          <p className="text-sm text-muted-foreground/60 mt-1">Try adjusting your search or filters</p>
+        <div role="status" className="py-16 text-center">
+          <p>No schemes found</p>
+          <button className="underline" onClick={() => {
+            setSearchQuery(''); setSelectedCategory('All'); setPage(1); setRetry(n => n + 1);
+          }}>Show all schemes</button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -253,6 +269,13 @@ const SchemesPage = () => {
             <SchemeCard key={scheme.id} scheme={scheme} index={index} />
           ))}
         </div>
+      )}
+      {total > PAGE_SIZE && (
+        <nav aria-label="Scheme pages" className="flex flex-wrap items-center justify-center gap-4 text-sm">
+          <button disabled={loading || page === 1} className="p-3 disabled:opacity-40" onClick={() => setPage(page - 1)}>Previous</button>
+          <span aria-live="polite">Page {page} of {Math.ceil(total / PAGE_SIZE)}</span>
+          <button disabled={loading || page * PAGE_SIZE >= total} className="p-3 disabled:opacity-40" onClick={() => setPage(page + 1)}>Next</button>
+        </nav>
       )}
     </motion.div>
   );

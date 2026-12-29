@@ -9,6 +9,9 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
+from app.runtime import ApiTelemetry, latency, start_tracing
+from app.dependencies import require_admin
+from fastapi import Depends
 
 from app.config import get_settings
 from app.routers import (
@@ -36,6 +39,7 @@ async def lifespan(app: FastAPI):
     # Startup
     settings = get_settings()
     logger.info("%s v%s starting", settings.APP_NAME, settings.APP_VERSION)
+    start_tracing()
     stop, thread = start_worker(settings)
     try:
         yield
@@ -63,6 +67,12 @@ def create_app() -> FastAPI:
     @app.exception_handler(httpx.TransportError)
     async def upstream_unavailable(_request, _error):
         return JSONResponse(status_code=503, content={"detail": "Upstream service unavailable. Please retry."})
+
+    app.add_middleware(ApiTelemetry)
+
+    @app.get("/api/v1/admin/latency")
+    def read_latency(admin=Depends(require_admin)):
+        return latency()
 
     # ─── CORS Middleware ───
     cors_origins = [origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()]

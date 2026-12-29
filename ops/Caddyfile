@@ -1,0 +1,8 @@
+:80 {
+    reverse_proxy api1:8000 api2:8000 {
+        lb_policy round_robin
+        health_uri /health
+        health_interval 10s
+        health_timeout 3s
+    }
+}

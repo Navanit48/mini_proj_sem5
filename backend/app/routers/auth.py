@@ -4,6 +4,7 @@ Handles registration, login, logout, and token refresh via Supabase Auth.
 """
 
 import logging
+from app.runtime import enforce_limit
 
 import httpx
 from fastapi import APIRouter, HTTPException, status, Depends, Body
@@ -29,6 +30,7 @@ def _is_connection_error(exc: Exception) -> bool:
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(data: UserRegister):
     """Register a new user via Supabase Auth."""
+    await enforce_limit("register:" + data.email.strip().casefold(), 5)
     stage = "Supabase client initialization"
     try:
         auth_client = get_supabase_anon_client()
@@ -62,6 +64,7 @@ async def register(data: UserRegister):
 @router.post("/login", response_model=AuthResponse)
 async def login(data: UserLogin):
     """Login via Supabase Auth."""
+    await enforce_limit("login:" + data.email.strip().casefold(), 12)
     try:
         auth_client = get_supabase_anon_client()
         response = auth_client.auth.sign_in_with_password({

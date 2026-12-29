@@ -3,6 +3,10 @@ AidFlow AI - Documents Router
 File upload, listing, verification status, and deletion.
 """
 
+import os
+from starlette.concurrency import run_in_threadpool
+from app.runtime import enforce_limit
+from app.services.verification_queue import enqueue
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
@@ -216,6 +220,7 @@ async def verify_document_again(
     user=Depends(get_current_user),
 ):
     """Queue OCR, Groq extraction, and profile verification in the background."""
+    await enforce_limit(f"ocr:{user.id}", 10)
     supabase = get_supabase_client()
     response = supabase.table("documents").select("*").eq(
         "id", document_id
@@ -237,16 +242,20 @@ async def verify_document_again(
     }).eq("id", document_id).eq("user_id", user.id).eq("status", doc["status"]).execute()
     if not claimed.data:
         raise HTTPException(status_code=409, detail="Verification state changed. Refresh the document.")
-    background_tasks.add_task(
-        process_document_ocr,
-        document_id,
-        user.id,
-        storage_path,
-        doc["file_type"],
-        doc_type,
-        started,
-        extract_in_worker,
-    )
+    if os.getenv("OCR_QUEUE_URL"):
+        try:
+            await run_in_threadpool(enqueue, document_id, user.id, started)
+        except Exception:
+            supabase.table("documents").update({
+                "status": "failed", "verification_status": "needs_review",
+                "validation_summary": "Queue unavailable. Please retry verification.",
+            }).eq("id", document_id).eq("user_id", user.id).eq(
+                "verification_started_at", started
+            ).eq("status", "processing").execute()
+            raise HTTPException(503, "Verification queue unavailable") from None
+    else:
+        background_tasks.add_task(process_document_ocr, document_id, user.id, storage_path,
+                                  doc["file_type"], doc_type, started, extract_in_worker)
     return {
         "document_id": document_id,
         "status": "processing",

@@ -298,6 +298,17 @@ def _serialize_application(supabase, application: dict[str, Any], user_id: str) 
         "document_id,document_snapshot"
     ).eq("application_id", application["id"]).execute()
     links = links_response.data or []
+    scheme_response = supabase.table("schemes").select("id,name,slug,application_url").eq(
+        "id", application["scheme_id"]
+    ).maybe_single().execute()
+    scheme_data = safe_data(scheme_response)
+    events_response = supabase.table("application_events").select(
+        "*"
+    ).eq("application_id", application["id"]).order("occurred_at").execute()
+    return _format_application(application, links, scheme_data, events_response.data or [])
+
+
+def _format_application(application, links, scheme_data, history):
     documents = []
     for link in links:
         snapshot = link.get("document_snapshot") or {}
@@ -314,15 +325,8 @@ def _serialize_application(supabase, application: dict[str, Any], user_id: str) 
             "uploaded_at": snapshot.get("uploaded_at"),
         })
 
-    scheme_response = supabase.table("schemes").select("id,name,slug,application_url").eq(
-        "id", application["scheme_id"]
-    ).maybe_single().execute()
-    scheme_data = safe_data(scheme_response)
-    events_response = supabase.table("application_events").select(
-        "*"
-    ).eq("application_id", application["id"]).order("occurred_at").execute()
     events = sorted(
-        events_response.data or [],
+        history,
         key=lambda event: (str(event.get("occurred_at") or ""), event.get("progress", 0)),
     )
     events = [{**{key: event.get(key) for key in ("status", "description", "progress", "occurred_at", "source")},
@@ -372,23 +376,25 @@ def _pending_external_stages(status: str) -> list[dict[str, Any]]:
 
 
 def list_applications(supabase, user_id: str, limit: int = 30, *, recent_activity: bool = False) -> list[dict[str, Any]]:
-    response = supabase.table("applications").select("*").eq(
-        "user_id", user_id
-    ).order("updated_at" if recent_activity else "submitted_at", desc=True).limit(limit).execute()
-    applications = response.data or []
-    serialized = []
-    for application in applications:
-        if application["status"] not in {*INTERNAL_STAGES, "ai_document_verification"}:
-            serialized.append(_serialize_application(supabase, application, user_id))
-            continue
-        progress_application_workflow(supabase, application["id"], user_id)
-        refreshed = supabase.table("applications").select("*").eq(
-            "id", application["id"]
-        ).eq("user_id", user_id).maybe_single().execute()
-        refreshed_data = safe_data(refreshed)
-        if refreshed_data:
-            serialized.append(_serialize_application(supabase, refreshed_data, user_id))
-    return serialized
+    # Keep the owner filter on the parent and let PostgREST embed its relations.
+    fields = ("*,schemes(id,name,slug,application_url),"
+              "application_documents(document_id,document_snapshot),"
+              "application_events(status,description,progress,occurred_at,source,gmail_details)")
+
+    def load():
+        return (supabase.table("applications").select(fields).eq("user_id", user_id)
+                .order("updated_at" if recent_activity else "submitted_at", desc=True)
+                .limit(limit).execute().data or [])
+
+    rows = load()
+    pending = [row for row in rows if row["status"] in {*INTERNAL_STAGES, "ai_document_verification"}]
+    for row in pending:
+        progress_application_workflow(supabase, row["id"], user_id)
+    if pending:
+        rows = load()
+    return [_format_application(row, row.pop("application_documents", None) or [],
+                                row.pop("schemes", None), row.pop("application_events", None) or [])
+            for row in rows]
 
 
 def get_application(supabase, user_id: str, application_id: str) -> dict[str, Any]:

@@ -9,6 +9,7 @@ from app.schemas.scheme import SchemeCreate, SchemeUpdate, SchemeResponse, Schem
 from app.utils.supabase_client import get_supabase_client, safe_data
 from app.dependencies import get_current_user, require_admin
 import re
+from app.runtime import catalogue
 
 router = APIRouter()
 
@@ -22,7 +23,7 @@ def slugify(text: str) -> str:
 
 
 @router.get("", response_model=SchemeListResponse)
-async def list_schemes(
+def list_schemes(
     page: int = Query(1, ge=1),
     per_page: int = Query(12, ge=1, le=50),
     category: Optional[str] = None,
@@ -32,6 +33,12 @@ async def list_schemes(
     user=Depends(get_current_user),
 ):
     """List all active schemes with pagination and filters."""
+    cached = catalogue("read", page, per_page) if not any((category, search, state, ministry)) and page <= 50 else None
+    if cached and cached[1]:
+        try:
+            return SchemeListResponse.model_validate_json(cached[1])
+        except ValueError:
+            pass
     supabase = get_supabase_client()
 
     query = supabase.table("schemes").select("*", count="exact").eq("is_active", True)
@@ -48,26 +55,29 @@ async def list_schemes(
     # Pagination
     start = (page - 1) * per_page
     end = start + per_page - 1
-    query = query.range(start, end).order("created_at", desc=True)
+    query = query.range(start, end).order("created_at", desc=True).order("id")
 
     response = query.execute()
 
-    return SchemeListResponse(
+    result = SchemeListResponse(
         schemes=response.data,
         total=response.count or 0,
         page=page,
         per_page=per_page,
     )
+    if cached:
+        catalogue("write", cached[0], result.model_dump_json())
+    return result
 
 
 @router.get("/search")
 async def search_schemes(
-    q: str = Query(..., min_length=2),
+    q: str = Query(..., min_length=2, max_length=100),
     user=Depends(get_current_user),
 ):
     """Full-text search across schemes."""
     supabase = get_supabase_client()
-    sanitized = re.sub(r"[,()]", " ", q).strip()
+    sanitized = "".join(c if c.isalnum() or c in " -" else " " for c in q).strip()
     if not sanitized:
         return {"results": [], "count": 0}
     response = supabase.table("schemes").select("*").or_(
@@ -103,7 +113,7 @@ async def scheme_required_documents(scheme_id: str, user=Depends(get_current_use
 
 
 @router.post("", response_model=SchemeResponse, status_code=201)
-async def create_scheme(data: SchemeCreate, admin=Depends(require_admin)):
+def create_scheme(data: SchemeCreate, admin=Depends(require_admin)):
     """Create a new scheme (Admin only)."""
     supabase = get_supabase_client()
 
@@ -112,11 +122,12 @@ async def create_scheme(data: SchemeCreate, admin=Depends(require_admin)):
     scheme_data["is_active"] = True
 
     response = supabase.table("schemes").insert(scheme_data).execute()
+    catalogue("invalidate")
     return response.data[0]
 
 
 @router.put("/{scheme_id}", response_model=SchemeResponse)
-async def update_scheme(scheme_id: str, data: SchemeUpdate, admin=Depends(require_admin)):
+def update_scheme(scheme_id: str, data: SchemeUpdate, admin=Depends(require_admin)):
     """Update a scheme (Admin only)."""
     supabase = get_supabase_client()
 
@@ -129,12 +140,14 @@ async def update_scheme(scheme_id: str, data: SchemeUpdate, admin=Depends(requir
     if not response.data:
         raise HTTPException(status_code=404, detail="Scheme not found")
 
+    catalogue("invalidate")
     return response.data[0]
 
 
 @router.delete("/{scheme_id}")
-async def delete_scheme(scheme_id: str, admin=Depends(require_admin)):
+def delete_scheme(scheme_id: str, admin=Depends(require_admin)):
     """Soft-delete a scheme (Admin only)."""
     supabase = get_supabase_client()
     supabase.table("schemes").update({"is_active": False}).eq("id", scheme_id).execute()
+    catalogue("invalidate")
     return {"message": "Scheme deactivated"}

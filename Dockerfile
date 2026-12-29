@@ -10,6 +10,9 @@ ARG SUPABASE_ANON_KEY
 RUN node -e 'const k = process.env.SUPABASE_ANON_KEY || ""; let ok = k.startsWith("sb_publishable_"); try { ok ||= JSON.parse(Buffer.from(k.split(".")[1], "base64url").toString()).role === "anon"; } catch {} if (!ok || !(process.env.SUPABASE_URL || "").startsWith("https://")) throw Error("Set SUPABASE_URL and the public SUPABASE_ANON_KEY in Railway before building.");'
 RUN VITE_API_BASE_URL=/api/v1 VITE_SUPABASE_URL="$SUPABASE_URL" VITE_SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" npm run build
 
+# Only public, static CSS and JS. Never compress authenticated responses.
+RUN node -e "const fs=require('node:fs'),z=require('node:zlib'); for(const f of fs.globSync('dist/assets/**/*.{css,js}')) fs.writeFileSync(f+'.br', z.brotliCompressSync(fs.readFileSync(f),{params:{[z.constants.BROTLI_PARAM_QUALITY]:6}}))"
+
 FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HOME=/home/aidflow OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 WORKDIR /srv
