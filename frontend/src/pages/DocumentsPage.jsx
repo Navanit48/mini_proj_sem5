@@ -35,7 +35,7 @@ const isDocProcessing = (doc) =>
   doc.status === 'processing' ||
   (doc.status === 'pending' && (!doc.verification_status || doc.verification_status === 'pending'));
 
-const DocumentCard = ({ doc, onDelete, onReverify, onReupload }) => {
+const DocumentCard = ({ doc, onDelete, onReverify, onReupload, locked }) => {
   const FileIcon = getFileIcon(doc.file_type);
   const docTypeValue = doc.doc_type || doc.document_category || 'Unspecified';
   const categoryLabel = DOC_TYPES.find((c) => c.value === docTypeValue)?.label || docTypeValue.replaceAll('_', ' ');
@@ -93,6 +93,7 @@ const DocumentCard = ({ doc, onDelete, onReverify, onReupload }) => {
           )}
           <button
             type="button"
+            disabled={locked}
             onClick={() => onDelete(doc.id)}
             aria-label={`Delete ${doc.file_name}`}
             className="p-2 rounded-lg text-rose-400/70 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
@@ -109,6 +110,7 @@ const DocumentCard = ({ doc, onDelete, onReverify, onReupload }) => {
         {needsReupload && (
           <button
             type="button"
+            disabled={locked}
             onClick={() => onReupload(doc)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary/90 transition-colors"
           >
@@ -119,6 +121,7 @@ const DocumentCard = ({ doc, onDelete, onReverify, onReupload }) => {
         {!isDocProcessing(doc) && (
           <button
             type="button"
+            disabled={locked}
             onClick={() => onReverify(doc.id)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-secondary/40 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary transition-colors"
           >
@@ -141,6 +144,20 @@ const DocumentsPage = () => {
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [replacingDoc, setReplacingDoc] = useState(null);
+
+  const [retry, setRetry] = useState(null);
+  const [seconds, setSeconds] = useState(0);
+  const locked = uploading || Boolean(retry);
+
+  useEffect(() => {
+    if (!retry) return;
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((retry.until - Date.now()) / 1000));
+      setSeconds(left);
+      if (!left) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [retry]);
 
   const fileInputRef = useRef(null);
   const reuploadInputRef = useRef(null);
@@ -199,8 +216,8 @@ const DocumentsPage = () => {
     return '';
   };
 
-  const uploadAndVerify = async (file, selectedDocType, oldDocId = null) => {
-    const validationError = validateFile(file);
+  const uploadAndVerify = async ({ file, selectedDocType, oldDocId, savedId, name }) => {
+    const validationError = file && validateFile(file);
     if (validationError) {
       setUploadError(validationError);
       return;
@@ -208,27 +225,38 @@ const DocumentsPage = () => {
 
     setUploadError('');
     setActionError('');
+    setRetry(null);
     setUploading(true);
-
+    let documentId = savedId;
+    let started = false;
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('doc_type', selectedDocType);
-
-      const uploadRes = await api.post('/documents/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      const created = uploadRes.data;
-
-      setDocuments((prev) => [created, ...prev]);
-      await api.post(`/documents/${created.id}/verify`);
-      if (oldDocId) {
-        await api.delete(`/documents/${oldDocId}`);
+      if (!documentId) {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('doc_type', selectedDocType);
+        const { data } = await api.post('/documents/upload', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        documentId = data.id;
+        setDocuments((prev) => [data, ...prev]);
       }
+      await api.post(`/documents/${documentId}/verify`);
+      started = true;
+      if (oldDocId) await api.delete(`/documents/${oldDocId}`);
       await fetchDocuments();
     } catch (error) {
-      setUploadError(error.response?.data?.detail || 'Upload or verification failed. Please try again.');
-      await fetchDocuments();
+      if (error.response?.status === 429 && !started) {
+        const delay = Math.max(1, Number(error.response.headers?.['retry-after']) || 5);
+        setSeconds(delay);
+        setRetry({
+          file: documentId ? null : file, selectedDocType, oldDocId,
+          savedId: documentId, name: name || file?.name, until: Date.now() + delay * 1000,
+        });
+        setUploadError(error.response.data?.detail || 'Document processing is busy.');
+      } else {
+        setUploadError(error.response?.data?.detail || 'Upload or verification failed. Please try again.');
+        await fetchDocuments();
+      }
     } finally {
       setUploading(false);
       setReplacingDoc(null);
@@ -238,8 +266,8 @@ const DocumentsPage = () => {
   };
 
   const handleFilesSelected = (files) => {
-    if (!files || files.length === 0) return;
-    uploadAndVerify(files[0], docType);
+    if (locked || !files || files.length === 0) return;
+    uploadAndVerify({ file: files[0], selectedDocType: docType });
   };
 
   const handleReuploadTrigger = (doc) => {
@@ -248,9 +276,9 @@ const DocumentsPage = () => {
   };
 
   const handleReuploadFile = (files) => {
-    if (!files || files.length === 0 || !replacingDoc) return;
+    if (locked || !files || files.length === 0 || !replacingDoc) return;
     const targetDocType = replacingDoc.doc_type || replacingDoc.document_category || docType;
-    uploadAndVerify(files[0], targetDocType, replacingDoc.id);
+    uploadAndVerify({ file: files[0], selectedDocType: targetDocType, oldDocId: replacingDoc.id });
   };
 
   const handleDelete = async (docId) => {
@@ -263,19 +291,9 @@ const DocumentsPage = () => {
     }
   };
 
-  const handleReverify = async (docId) => {
-    setActionError('');
-    setDocuments((current) =>
-      current.map((doc) =>
-        doc.id === docId ? { ...doc, status: 'processing', verification_status: 'pending' } : doc,
-      ),
-    );
-    try {
-      await api.post(`/documents/${docId}/verify`);
-    } catch (error) {
-      setActionError(error.response?.data?.detail || 'Verification could not be started. Please try again.');
-      fetchDocuments();
-    }
+  const handleReverify = (docId) => {
+    const doc = documents.find((item) => item.id === docId);
+    return uploadAndVerify({ savedId: docId, name: doc?.file_name });
   };
 
   const handleDrag = (e) => {
@@ -346,7 +364,7 @@ const DocumentsPage = () => {
               id="doc-type-select"
               value={docType}
               onChange={(e) => setDocType(e.target.value)}
-              disabled={uploading}
+              disabled={locked}
               className="w-full px-3.5 py-2 bg-secondary/50 border border-border/50 rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/40 transition-all"
             >
               {DOC_TYPES.map((t) => (
@@ -361,24 +379,25 @@ const DocumentsPage = () => {
           onDragLeave={handleDrag}
           onDragOver={handleDrag}
           onDrop={handleDrop}
-          onClick={() => !uploading && fileInputRef.current?.click()}
+          onClick={() => !locked && fileInputRef.current?.click()}
           onKeyDown={(e) => {
-            if ((e.key === 'Enter' || e.key === ' ') && !uploading) {
+            if ((e.key === 'Enter' || e.key === ' ') && !locked) {
               e.preventDefault();
               fileInputRef.current?.click();
             }
           }}
           role="button"
-          tabIndex={uploading ? -1 : 0}
+          tabIndex={locked ? -1 : 0}
           aria-label="Drag and drop or select a JPG, PNG, or PDF document"
           className={cn(
             'border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all duration-200',
             dragActive ? 'border-primary bg-primary/5' : 'border-border/50 hover:border-border/80 hover:bg-secondary/20',
-            uploading && 'opacity-60 pointer-events-none',
+            locked && 'opacity-60 pointer-events-none',
           )}
         >
           <input
             ref={fileInputRef}
+            onClick={(e) => e.stopPropagation()}
             type="file"
             accept={ACCEPTED_TYPES.join(',')}
             onChange={(e) => handleFilesSelected(e.target.files)}
@@ -386,6 +405,7 @@ const DocumentsPage = () => {
           />
           <input
             ref={reuploadInputRef}
+            onClick={(e) => e.stopPropagation()}
             type="file"
             accept={ACCEPTED_TYPES.join(',')}
             onChange={(e) => handleReuploadFile(e.target.files)}
@@ -413,7 +433,21 @@ const DocumentsPage = () => {
         {uploadError && (
           <div className="flex items-center gap-2 text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3.5 py-2.5 rounded-xl">
             <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{uploadError}</span>
+            <div role="alert" className="min-w-0 break-words">
+              <span>{uploadError}</span>
+              {retry && (
+                <div className="mt-2 space-y-2">
+                  <p>{retry.name} {retry.savedId ? 'is saved. Retry verification only.' : 'is still selected on this page.'}</p>
+                  <button type="button" disabled={seconds > 0} onClick={() => uploadAndVerify(retry)}
+                    className="mr-4 font-medium underline disabled:opacity-60">
+                    {seconds > 0 ? `Retry in ${seconds}s` : 'Retry'}
+                  </button>
+                  <button type="button" onClick={() => { setRetry(null); setUploadError(''); }}>
+                    Dismiss
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -465,6 +499,7 @@ const DocumentsPage = () => {
               <DocumentCard
                 key={doc.id}
                 doc={doc}
+                locked={locked}
                 onDelete={handleDelete}
                 onReverify={handleReverify}
                 onReupload={handleReuploadTrigger}

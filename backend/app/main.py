@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
-from app.runtime import ApiTelemetry, latency, start_tracing
+from app.runtime import ApiTelemetry, DocumentAdmission, latency, start_tracing
 from app.dependencies import require_admin
 
 from app.config import get_settings
@@ -77,6 +77,7 @@ def create_app() -> FastAPI:
     async def upstream_unavailable(_request, _error):
         return JSONResponse(status_code=503, content={"detail": "Upstream service unavailable. Please retry."})
 
+    app.add_middleware(DocumentAdmission)
     app.add_middleware(ApiTelemetry)
 
     @app.get("/api/v1/admin/latency")

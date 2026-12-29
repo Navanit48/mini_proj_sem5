@@ -1,4 +1,5 @@
 """Optional shared infrastructure. No credentials or request bodies in telemetry."""
+import asyncio
 import hashlib
 import json
 import logging
@@ -7,10 +8,13 @@ import os
 import threading
 import time
 from collections import OrderedDict, deque
-from functools import lru_cache
+from contextvars import ContextVar
+from functools import lru_cache, wraps
 from uuid import uuid4
 
 from fastapi import HTTPException
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 log = logging.getLogger("uvicorn.error")
 _lock = threading.Lock()
@@ -86,6 +90,73 @@ def latency():
     with _lock:
         samples = sorted(_latencies)
     return {"samples": len(samples), "p95_ms": samples[math.ceil(.95 * len(samples)) - 1] if samples else None}
+
+
+_document_request = ContextVar("document_request", default=None)
+
+
+def document_work(func):
+    """Keep track of sync work that can outlive a cancelled ASGI request."""
+    @wraps(func)
+    async def run(*args, **kwargs):
+        admission = _document_request.get()
+        if admission is None:
+            return await run_in_threadpool(func, *args, **kwargs)
+        admission.worker = asyncio.create_task(run_in_threadpool(func, *args, **kwargs))
+        return await asyncio.shield(admission.worker)
+
+    return run
+
+
+class DocumentAdmission:
+    """Serialize document writes in the single-process, in-app OCR configuration."""
+
+    upload_timeout = 90
+
+    def __init__(self, app):
+        self.app = app
+        self.slot = threading.BoundedSemaphore(1)
+        self.worker = None
+
+    def release(self, worker):
+        if worker is not None and not worker.cancelled():
+            worker.exception()  # Retrieve any exception after client cancellation.
+        self.worker = None
+        self.slot.release()
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] != "http" or scope["method"] != "POST"
+                or not scope["path"].startswith("/api/v1/documents/")
+                or os.getenv("OCR_QUEUE_URL")):
+            return await self.app(scope, receive, send)
+
+        # Acquire before multipart parsing. ASGI returns only after BackgroundTasks
+        # finishes, including storage download, OCR and authenticity checks.
+        if not self.slot.acquire(blocking=False):
+            response = JSONResponse(
+                {"detail": "Another document is processing. Please retry shortly."},
+                status_code=429, headers={"Retry-After": "5"},
+            )
+            return await response(scope, receive, send)
+        # A stalled multipart sender must not monopolize all document processing.
+        deadline = time.monotonic() + self.upload_timeout
+
+        async def read_body():
+            try:
+                return await asyncio.wait_for(receive(), deadline - time.monotonic())
+            except TimeoutError:
+                raise HTTPException(408, "Document upload timed out. Please retry.") from None
+
+        token = _document_request.set(self)
+        try:
+            await self.app(scope, read_body, send)
+        finally:
+            _document_request.reset(token)
+            if self.worker is not None and not self.worker.done():
+                # Cancellation cannot stop a running thread or native subprocess.
+                self.worker.add_done_callback(self.release)
+            else:
+                self.release(self.worker)
 
 
 class ApiTelemetry:

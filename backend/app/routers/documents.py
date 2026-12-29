@@ -10,7 +10,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 
 from app.config import get_settings
 from app.dependencies import get_current_user
-from app.runtime import enforce_limit
+from app.runtime import document_work, enforce_limit
 from app.schemas.document import (
     ALLOWED_DOC_TYPES,
     DocumentDetailResponse,
@@ -101,6 +101,7 @@ def _validate_upload_file(file: UploadFile, file_bytes: bytes) -> str:
 
 
 @router.post("/upload", response_model=DocumentResponse, status_code=201)
+@document_work
 def upload_document(
     file: UploadFile = File(...),
     doc_type: str | None = Form(default=None),
@@ -213,6 +214,7 @@ def get_document_status(document_id: str, user=Depends(get_current_user)):
 
 
 @router.post("/{document_id}/verify", status_code=202)
+@document_work
 def verify_document_again(
     document_id: str,
     background_tasks: BackgroundTasks,
@@ -253,7 +255,7 @@ def verify_document_again(
             ).eq("status", "processing").execute()
             raise HTTPException(503, "Verification queue unavailable") from None
     else:
-        background_tasks.add_task(process_document_ocr, document_id, user.id, storage_path,
+        background_tasks.add_task(document_work(process_document_ocr), document_id, user.id, storage_path,
                                   doc["file_type"], doc_type, started, extract_in_worker)
     return {
         "document_id": document_id,

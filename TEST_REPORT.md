@@ -6,6 +6,17 @@ The two-replica stack served **4,500 measured requests with zero observed errors
 
 **32 checks** · 26 PASS · 4 PARTIAL · 0 BLOCKED · 2 NOT APPLICABLE · 0 FAIL
 
+## OCR concurrency follow-up from b3183a4
+
+**PASS for one process, one replica and OCR_QUEUE_URL unset.** A single slot covers each upload or verification request from before multipart parsing through storage, background OCR, saving and authenticity checks as applicable. The upload and subsequent verification are separate requests. A busy request receives HTTP 429 with `Retry-After: 5` before its body is read. Five seconds is a retry hint, not a completion guarantee.
+
+- Six focused tests passed. Overlapping uploads and re-verification were rejected while health, document listing and the schemes catalogue returned 200 within a two-second test deadline using mocked dependencies. Tests confirmed release after success, storage failure, simulated subprocess timeout and stalled body receipt (408 with the 90-second deadline shortened for testing). Cancellation retained the slot until the running thread exited, then a missing document correctly returned 404.
+- A separate local ASGI check ran real PaddleOCR on one synthetic 1654 × 2339 image-only PDF in a 1 GiB, two-CPU Docker container with mocked identity, storage and persistence. One verification returned 202 and reached completed status with one worker invocation. During inference, re-verification and upload both returned 429 with a five-second hint. Health and document listing returned 200. The four overlapping requests together took 12.5 ms. The cgroup peaked at 800.8 MiB with zero OOM kills. This single observation does not establish Railway capacity.
+- Vite production build passed. Chromium at 390 px with mocked responses verified the retry countdown, retained file bytes, name and category, verification retry without uploading twice, and manual re-verification. Fixed replacement clicks opening the regular picker. Replacement kept the original until verification was accepted. Pending retries are held in page memory and do not survive reload.
+- Offline backend regression with Gmail polling disabled passed 169 pytest tests in 1.07 s with one dependency warning. Unittest discovery ran 52 tests with 51 passes. Both runners skipped the same opt-in native format test. The separate native check above exercised PDF inference. No load benchmarks were repeated.
+
+**Limits.** The guard is process-local and bypassed with a dedicated queue. Slow clients can hold the slot during body receipt and a stuck provider thread can delay retries. Serialization prevents overlapping work but cannot bound memory for every individual file or other container activity. Monitor memory and 429 rates.
+
 ## Single-container follow-up from 3918ecc
 
 The original performance measurements below remain unchanged. No load tests were repeated. The updated checklist includes this follow-up. PASS describes the local verification scope only.
