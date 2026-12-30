@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ShieldCheck, User, MapPin, Briefcase, IndianRupee,
-  Loader2, CheckCircle2, XCircle, AlertCircle,
+  ShieldCheck, User, MapPin, Briefcase,
+  CheckCircle2, XCircle, AlertCircle,
   Sparkles, RefreshCw, History,
   ChevronDown
 } from 'lucide-react';

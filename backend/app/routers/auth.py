@@ -121,7 +121,7 @@ def refresh_token(refresh_token: str = Body(embed=True)):
             user_id=response.user.id,
             email=response.user.email,
         )
-    except Exception as e:
+    except Exception:
         raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
 

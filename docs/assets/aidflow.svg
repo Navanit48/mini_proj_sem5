@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 272" width="1200" height="272" role="img" aria-labelledby="title desc">
+  <title id="title">AidFlow AI</title>
+  <desc id="desc">The violet AidFlow spark between a scheme search card and a checked application.</desc>
+  <defs>
+    <radialGradient id="sky" cy="0" r="1">
+      <stop stop-color="#342e61"/><stop offset="1" stop-color="#13141c"/>
+    </radialGradient>
+    <linearGradient id="violet" x2="1" y2="1">
+      <stop stop-color="#8178ef"/><stop offset="1" stop-color="#a34ef3"/>
+    </linearGradient>
+    <linearGradient id="card" x2="0" y2="1">
+      <stop stop-color="#33334e"/><stop offset="1" stop-color="#1d1e2c"/>
+    </linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#bbb4ff" opacity=".15"/>
+    </pattern>
+    <g id="lines" fill="none" stroke="#988afb">
+      <path d="M-20 218C104 218 80 64 226 64S332 220 448 220" opacity=".25"/>
+      <path d="M-20 231C104 231 80 77 226 77S332 233 448 233" opacity=".14"/>
+      <path d="M-20 205C104 205 80 51 226 51S332 207 448 207" opacity=".35"/>
+      <circle cx="91" cy="144" r="5" fill="#191927"/>
+      <circle cx="356" cy="170" r="3" fill="#ac9aff"/>
+    </g>
+  </defs>
+  <rect width="1200" height="272" rx="24" fill="url(#sky)"/>
+  <rect width="1200" height="272" rx="24" fill="url(#dots)"/>
+  <use href="#lines"/><use href="#lines" transform="translate(1200 272) rotate(180)"/>
+  <g transform="translate(151 84) rotate(-10 72 52)" stroke-linecap="round">
+    <rect width="144" height="104" rx="18" fill="url(#card)" stroke="#5b577c"/>
+    <rect x="14" y="15" width="116" height="29" rx="10" fill="#1b1b2a"/>
+    <g fill="none" stroke="#b8b1ff" stroke-width="2.5">
+      <circle cx="32" cy="28" r="6"/><path d="m37 33 4 4"/>
+    </g>
+    <path d="M55 30h45M40 62h80M40 82h57" stroke="#8382a8" stroke-width="5"/>
+    <circle cx="23" cy="62" r="5" fill="#8c83ff"/><circle cx="23" cy="82" r="5" fill="#5dd9bc"/>
+  </g>
+  <g transform="translate(915 66) rotate(10 56 70)" stroke-linecap="round">
+    <rect width="112" height="140" rx="17" fill="url(#card)" stroke="#5b577c"/>
+    <path d="M20 26h40" stroke="#ac9aff" stroke-width="8"/>
+    <path d="M20 52h71M20 70h53M20 88h62M20 106h30" stroke="#8382a8" stroke-width="5"/>
+    <circle cx="105" cy="114" r="28" fill="#173a39" stroke="#59d9b8" stroke-width="2"/>
+    <path d="m93 114 8 8 16-18" stroke="#75f3ce" fill="none" stroke-width="5" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(561 45)">
+    <rect width="78" height="78" rx="23" fill="url(#violet)" stroke="#b2a6ff"/>
+    <path d="M35 17Q38 40 58 42Q38 45 35 66Q32 45 12 42Q32 40 35 17ZM57 14v14m-7-7h14M18 57v7m-3.5-3.5h7" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="4"/>
+  </g>
+  <text x="600" y="206" text-anchor="middle" font-family="Inter,Helvetica,Arial,sans-serif" font-size="72" font-weight="700" letter-spacing="-3" fill="#f3f3ff">AidFlow <tspan fill="#afa4ff">AI</tspan></text>
+</svg>

@@ -18,9 +18,6 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      allowedHosts: [
-        "smith-sight-newsletter-recorder.trycloudflare.com",
-      ],
       proxy: {
         '/api/v1': {
           target: env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8000',

@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import {
   Search, ChevronDown, ExternalLink, Calendar,
-  Building2, MapPin, ShieldCheck, X
+  Building2, MapPin, X
 } from 'lucide-react';
 import api from '../lib/api';
 import { cn } from '../lib/utils';

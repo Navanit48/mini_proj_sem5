@@ -5,32 +5,6 @@ Prompt management and integration with Groq.
 
 from app.utils.groq_client import call_groq
 
-def extract_fields_from_ocr(raw_text: str, document_category: str) -> dict:
-    """Extract structured fields from raw OCR text using AI."""
-    
-    system_prompt = f"""
-    You are an expert data extraction AI for Indian government documents.
-    Extract the relevant fields from the OCR text provided.
-    Document type: {document_category}
-    
-    Output strictly in JSON format.
-    If a field is not found, set its value to null.
-    
-    Example schema for Aadhaar:
-    {{
-        "name": "string",
-        "dob": "YYYY-MM-DD",
-        "gender": "Male/Female/Other",
-        "aadhaar_number": "12 digit string without spaces",
-        "address": "string"
-    }}
-    """
-    
-    user_prompt = f"Extract information from this OCR text:\n\n{raw_text}"
-    
-    result = call_groq(system_prompt, user_prompt, temperature=0.1)
-    return result
-
 
 def generate_checklist(scheme_name: str, eligibility_summary: str) -> list[dict]:
     """Generate a step-by-step checklist for a scheme application."""

@@ -1,0 +1,12 @@
+**
+!requirements.txt
+!app/
+!app/**
+**/__pycache__
+**/*.pyc
+**/.env*
+**/*.pem
+**/*.key
+**/*credentials*.json
+**/client_secret*.json
+**/token*.json

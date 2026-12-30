@@ -19,6 +19,14 @@
 **/*.key
 **/*.pem
 **/client_secret*.json
-**/credentials*.json
 **/dist
 **/.DS_Store
+**/*credentials*.json
+**/token.json
+**/tokens.json
+**/*.p12
+**/*.pfx
+**/coverage
+**/private-screenshots
+**/personal-documents
+**/uploads

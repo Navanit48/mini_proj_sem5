@@ -3,7 +3,10 @@ node_modules/
 dist/
 build/
 coverage/
+playwright-report/
+test-results/
 .npm/
+.npm-cache/
 .npm-local-cache/
 
 # Python
@@ -32,12 +35,6 @@ supabase/.temp/
 
 # n8n
 n8n_data/
-
-# npm caches (never commit these)
-.npm-cache/
-.npm-local-cache/
-**/.npm-cache/
-**/.npm-local-cache/
 
 # Local OAuth downloads, private keys and test-account credentials
 client_secret*.json

@@ -1,22 +1,20 @@
-# AidFlow final review walkthrough
+# Synthetic application walkthrough
 
-Allow about ten minutes. Use the two synthetic PDFs in `docs/review/`. Both have a visible sample label, a fictitious identity, and an already masked sample number. Use the clean second account for a first-time walkthrough. The first account contains the rehearsal records. The private, mode-0600 file `/tmp/aidflow-review-demo-local/credentials.json` on the review Mac contains the two login pairs in that order. Open it locally before screen sharing. For a different machine, register a dedicated account in the app.
+Use the [local setup](../../README.md#getting-started) with a disposable account and database. The [matching](matching.pdf) and [mismatched](mismatch.pdf) PDFs contain fictitious identities. The [income certificate](income-certificate.png) exercises image OCR.
 
-## Start on the review Mac
+## Start on alternate ports
 
-The audit frontend is at `http://127.0.0.1:5174`, with its backend at `http://127.0.0.1:8012/health`. Use these together. The services found on 5173 and 8000 predated the audit. If the review instances have stopped, start the following from the repository root in separate terminals.
+From the repository root in separate terminals, use the ports expected by the optional Gmail callback. Keep polling off for the package demo.
 
 ```bash
 cd backend
-CORS_ORIGINS=http://127.0.0.1:5174,http://localhost:5174 venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8012 --no-access-log
+GMAIL_SYNC_ENABLED=false CORS_ORIGINS=http://127.0.0.1:5174,http://localhost:5174 venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8012 --no-access-log
 ```
 
 ```bash
 cd frontend
 VITE_API_BASE_URL=http://127.0.0.1:8012/api/v1 npm run dev -- --host 127.0.0.1 --port 5174 --strictPort
 ```
-
-The installed Python 3.12 venv, Node 20 dependencies, ignored backend and frontend environment files and cached English Paddle models are sufficient on this machine. Internet access is required for Supabase Auth, Storage and PostgreSQL. Groq extraction falls back to local rules when the provider is unavailable. The two December 1 migrations have already been applied to the configured project. For a fresh Supabase project use the ordered migration files and a private documents bucket.
 
 ## Demonstration
 
@@ -68,11 +66,11 @@ Open the local n8n editor on port 5678. In workflow 02 attach a Header Auth cred
 
 ## Gmail faculty demonstration
 
-**December 10 live demonstration — VERIFIED for acquisition and persistence.** The operator authorized the dedicated Gmail account and saw **Sandbox demonstration via Gmail** twice. The query arrived at 18:24 IST with an income-certificate request due January 15, 2027. The review update arrived at 18:32 IST. Supabase confirmed two events, two corresponding receipts, two notifications and one task. All times below can be displayed in the browser’s local timezone. The remote rescan check is recorded separately in the [test report](GMAIL_TRACKING_TEST_REPORT.md). The [source registry](GMAIL_TRACKING_ARCHITECTURE.md#communication-sources-in-this-checkout) documents coverage.
+**December 10 live demonstration — VERIFIED for acquisition and persistence.** The operator authorized the dedicated Gmail account and saw **Sandbox demonstration via Gmail** twice. The query arrived at 18:24 IST with an income-certificate request due January 15, 2027. The review update arrived at 18:32 IST. Supabase confirmed two events, two corresponding receipts, two notifications and one task. All times below can be displayed in the browser’s local timezone. The remote rescan check is recorded separately in the [Gmail verification](../gmail/verification.md). The [source registry](../gmail/architecture.md#communication-sources-in-this-checkout) documents coverage.
 
-1. Complete [Gmail setup](GMAIL_SETUP.md), including the database migration, external test audience, dedicated recipient, separate controlled sender, and a 45-second poll interval. Start FastAPI on 8012 and React on 5174. Keep optional n8n email workflows inactive on a shared project.
+1. Complete [Gmail setup](../gmail/setup.md), including the database migration, external test audience, dedicated recipient, and separate controlled sender. Start FastAPI on 8012 and React on 5174. Keep optional n8n email workflows inactive on a shared project.
 2. In Chrome, sign into the dedicated AidFlow account. Complete the package walkthrough above through **Ready for Government Submission** using synthetic documents and the PM-JAY package. For a real application the citizen now submits on the official portal. Keep the sandbox rehearsal off government systems.
-3. In **Applications**, authorize the dedicated recipient using **Connect Gmail**. Check that the backend reports the correct connected email, automatic tracking enabled and a successful sync timestamp.
+3. In **Applications**, authorize the dedicated recipient using **Connect Gmail**. Keep polling disabled. Choose **Sync Now** and verify the connection and sync timestamp.
 4. Open the dedicated package. In **Gmail application tracking**, enter a fresh synthetic reference, for example `DEMO-REVIEW-4821`, and choose **Link reference**. This operation records no status. Keep the detail page open and visible.
 5. From the **separate configured controlled sender**, send the dedicated recipient a new plain-text email. Use exactly this subject and body, substituting the same reference. Remove the sender's automatic signature and quoted history.
 
@@ -86,8 +84,8 @@ Open the local n8n editor on port 5678. In workflow 02 attach a Header Auth cred
    Deadline: 2027-01-15
    ```
 
-6. Wait for delivery, the configured polling interval and the detail page's next five-second refresh. Leave **Sync Now** and the webhook helper unused. Expect **Query Raised** with **Sandbox demonstration via Gmail**. Show the income-certificate request and its deadline in Checklists. Use a fresh future deadline for subsequent rehearsals if needed.
-7. Send a second new message with the same exact subject, scheme and reference. Set the status line to `Status: Under review` and omit the document and deadline lines. Wait for automatic retrieval. Show **Under Government Review**, both dated timeline entries and both sandbox notifications.
+6. After delivery, choose **Sync Now** and wait for the detail page to refresh. Leave the webhook helper unused. Expect **Query Raised** with **Sandbox demonstration via Gmail**. Show the income-certificate request and its deadline in Checklists. Use a fresh future deadline for subsequent rehearsals if needed.
+7. Send a second new message with the same exact subject, scheme and reference. Set the status line to `Status: Under review` and omit the document and deadline lines. Choose **Sync Now** after delivery. Show **Under Government Review**, both dated timeline entries and both sandbox notifications.
 8. Refresh Chrome. Confirm that the timeline still shows the event. With authorized database access, substitute the **internal application UUID** from the detail page URL in these read-only queries. Confirm the receipt and corresponding notification. Only project staff should run database queries.
 
    ```sql

@@ -1,5 +1,7 @@
 # Gmail tracking verification · December 11, 2026
 
+> Historical evidence from the December review. For current scope and limitations see the [test report](../../TEST_REPORT.md).
+
 **VERIFIED for real Gmail acquisition of synthetic communications.** The operator completed Google consent on the review Mac (frontend 5174, backend 8012) and observed both updates in the application timeline. Independent hosted database reads on December 11 confirmed their provenance, owner, receipts and side effects. The test used the controlled sandbox sender. It establishes no department sender or decision template.
 
 | December 10 event time (IST) | Persisted stage and evidence | Matching receipt | Owner notification (IST) | Event-linked task |
@@ -18,7 +20,7 @@ The application’s saved status is `under_government_review`. Receipts matched 
 | Historical Aadhaar result | VERIFIED for defect and regression | The stored upload category was Aadhaar and the old result was a preliminary match. A targeted query found exam-related text and an Aadhaar mention, without a corroborating card heading or issuer. New OCR and legacy reads apply the printed-category check. Tests cover valid card text, incidental mentions, exam text and legacy requirement checks. Historical package snapshots retain the original decision. |
 | Browser refresh | PARTIALLY VERIFIED | The operator observed both timeline entries. Database persistence was independently verified. An independent browser reload was unavailable in the managed session. |
 
-To finish the live replay, leave the configured backend running, wait for a rebuilt history cursor and a successful sync after the rescan request, then repeat the application-scoped counts in the [faculty guide](FINAL_REVIEW_DEMO.md#gmail-faculty-demonstration). The expected counts are 2/2/2/1. An unchanged count with an old sync time is insufficient.
+To finish the live replay, leave the configured backend running, wait for a rebuilt history cursor and a successful sync after the rescan request, then repeat the application-scoped counts in the [faculty guide](../review/walkthrough.md#gmail-faculty-demonstration). The expected counts are 2/2/2/1. An unchanged count with an old sync time is insufficient.
 
 The following table records the **earlier pre-rehearsal checks**. Its browser and OAuth blockers describe that earlier session.
 
@@ -38,42 +40,7 @@ The following table records the **earlier pre-rehearsal checks**. Its browser an
 | Hosted Supabase migration | VERIFIED | On retry the connector authenticated. The eight previous migration entries were preserved. Supabase added 20261210124334_gmail_tracking. The stored SQL SHA-256 matched the local 20261210114628 file. All three RLS tables, six backend-only invoker RPCs, four new application/checklist columns, four named indexes, source constraint, message uniqueness and foreign keys were present. Application, event, checklist, task and notification counts matched before and after deployment. |
 | Effective demo configuration | VERIFIED locally | Backend settings loaded, the Fernet key passed a round trip, the Google request selected read-only scope, offline access and S256 PKCE, and the redirect/origin/CORS matched ports 8012/5174. The worker was enabled at 45 seconds, the sandbox sender validated, and the demo scheme existed remotely. In-process health returned 200, anonymous authorization returned 401 and the credentialed CORS preflight passed. |
 | Real Google consent and token exchange | BLOCKED | Requires the dedicated user's consent with FastAPI and Vite running in a host that permits local listeners. No connected mailbox was present when the hosted schema was verified. Google acceptance of the client secret and production verification are unverified. |
-| Real Gmail automatic sync and faculty demonstration | BLOCKED | Both managed listener attempts returned EPERM. No successful sync was recorded during the deployment check. [Host startup](GMAIL_SETUP.md#4-start-and-authorize) · [Faculty sequence and replay checks](FINAL_REVIEW_DEMO.md#gmail-faculty-demonstration) |
-| Real department email decisions | BLOCKED for automatic promotion | MeitY documents offer delivery by email. A matching internship subject is review-only. No actual department sender/template pair was verified. The controlled sender is explicitly synthetic. [Per-scheme evidence](GMAIL_TRACKING_ARCHITECTURE.md#communication-sources-in-this-checkout) |
+| Real Gmail automatic sync and faculty demonstration | BLOCKED | Both managed listener attempts returned EPERM. No successful sync was recorded during the deployment check. [Host startup](setup.md#4-start-and-authorize) · [Faculty sequence and replay checks](../review/walkthrough.md#gmail-faculty-demonstration) |
+| Real department email decisions | BLOCKED for automatic promotion | MeitY documents offer delivery by email. A matching internship subject is review-only. No actual department sender/template pair was verified. The controlled sender is explicitly synthetic. [Per-scheme evidence](architecture.md#communication-sources-in-this-checkout) |
 
-## Reproduction
-
-Use the existing Intel macOS 12.7.6 checkout. Python 3.12.7, Node 24.8.0, Chrome and the backend venv were present. The managed environment denied the RAM query. The production implementation adds no service process beyond the existing API and its polling thread.
-
-From the repository root, run in separate shells:
-
-```bash
-cd backend
-venv/bin/python -m pytest -p no:capture -q
-venv/bin/python -m unittest discover -s tests -v
-venv/bin/python -m pip check
-```
-
-```bash
-cd frontend
-npm run build
-```
-
-For the SQL regression test, supply an installed PGlite package to the standalone harness. It creates a fresh, in-memory PostgreSQL instance, independent of the hosted project. On this review Mac:
-
-```bash
-PGLITE_MODULE="$HOME/.cache/firebase/tools/lib/node_modules/@electric-sql/pglite" node backend/tests/gmail_transactions.cjs
-```
-
-The SQL fixture and HTTP fixture exercise separate boundaries. Testing same-message replay against a real Gmail history ID, mailbox delivery delays, mobile layouts and Google testing-mode expiry requires the live rehearsal. Use the 45-second interval for that rehearsal and record the observed timestamps and counts without sharing tokens or citizen mail.
-
-## Change inventory
-
-| Area | Created | Modified |
-|---|---|---|
-| Backend OAuth and worker | `backend/app/routers/gmail.py`, `backend/app/services/gmail_client.py`, `gmail_sources.py`, `gmail_parser.py`, `gmail_worker.py` in that services directory | `backend/app/config.py`, `backend/app/main.py`, `backend/requirements.txt`, `backend/.env.example` |
-| Application, assistant and notifications | — | `backend/app/routers/analytics.py`, `backend/app/routers/notifications.py`, `backend/app/schemas/application.py`, `backend/app/services/application_service.py`, `checklist_service.py`, `status_tracking_service.py`, `ai/assistant_service.py` and `ai/groq_provider.py` in the services directory |
-| PostgreSQL | `supabase/migrations/20261210114628_gmail_tracking.sql` | — |
-| Frontend | `frontend/src/components/applications/GmailTrackingPanel.jsx` | `ApplicationCard.jsx`, `ApplicationTimeline.jsx`, `ExternalStatusPanel.jsx` in the same directory; `frontend/src/components/layout/Topbar.jsx`, `frontend/src/pages/ApplicationsPage.jsx`, `frontend/src/pages/DashboardPage.jsx`, `frontend/.env.example` |
-| Tests | `backend/tests/test_gmail.py`, `backend/tests/gmail_transactions.cjs` | — |
-| Documentation | `GMAIL_SETUP.md`, `GMAIL_TRACKING_ARCHITECTURE.md`, `GMAIL_TRACKING_TEST_REPORT.md` | `README.md`, `AUDIT_REPORT.md`, `FINAL_REVIEW_DEMO.md`, `n8n/README.md` |
+See [local tests](../../README.md#testing) for the current regression and disposable SQL commands.

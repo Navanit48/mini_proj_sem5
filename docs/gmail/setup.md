@@ -4,9 +4,7 @@ The review uses the React frontend at `http://127.0.0.1:5174` and FastAPI at `ht
 
 ## 1. Provision the database
 
-The configured AidFlow project already has the Gmail schema. Supabase recorded the contents of `20261210114628_gmail_tracking.sql` as **20261210124334_gmail_tracking**. The SHA-256 of the stored SQL matches the local file. On this project, proceed directly to backend startup and browser consent. Preserve both version identifiers and the existing migration history.
-
-For another deployment, verify its project and status transaction first. The installed Supabase CLI 3.4.0 defaults to a local target. After CLI login, use `supabase migration list --remote=<project-ref>` to inspect a specific remote and `supabase db push --remote=<project-ref> --skip-vault --dry-run` for a preview. Only execute a push when the preview lists exactly the intended pending migration. Where the repository and remote have different historical timestamps, compare names and SQL before making changes.
+For an isolated project, follow [database setup](../../README.md#getting-started). The historical review recorded the SQL from `20261210114628_gmail_tracking.sql` under `20261210124334_gmail_tracking`. Compare applied SQL and versions before planning upgrades. Never reapply equivalent migrations just to match filenames.
 
 Read-only verification in the SQL editor:
 
@@ -56,8 +54,8 @@ GOOGLE_CLIENT_SECRET=<web client secret>
 GOOGLE_REDIRECT_URI=http://127.0.0.1:8012/api/v1/gmail/callback
 GMAIL_FRONTEND_ORIGIN=http://127.0.0.1:5174
 CORS_ORIGINS=http://127.0.0.1:5174
-GMAIL_SYNC_ENABLED=true
-GMAIL_SYNC_INTERVAL_SECONDS=45
+GMAIL_SYNC_ENABLED=false
+GMAIL_SYNC_INTERVAL_SECONDS=300
 GMAIL_SANDBOX_SENDER=<exact controlled sender address>
 GMAIL_SANDBOX_SCHEME=ayushman-bharat-pmjay
 GMAIL_SOURCE_REGISTRY=
@@ -83,12 +81,14 @@ The example file defaults to polling disabled, with a 300-second interval when e
 
 ## 4. Start and authorize
 
+Automatic polling stays disabled in this example. Use manual sync with a consenting test account. The historical automatic demonstration required an explicit opt-in to polling.
+
 From the repository root in **terminal one**:
 
 ```bash
 cd backend
 venv/bin/python -m pip install -r requirements.txt
-CORS_ORIGINS=http://127.0.0.1:5174 venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8012 --no-access-log
+GMAIL_SYNC_ENABLED=false CORS_ORIGINS=http://127.0.0.1:5174 venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8012 --no-access-log
 ```
 
 From the repository root in **terminal two**:
@@ -98,12 +98,12 @@ cd frontend
 VITE_API_BASE_URL=http://127.0.0.1:8012/api/v1 npm run dev -- --host 127.0.0.1 --port 5174 --strictPort
 ```
 
-The installed backend venv and frontend node_modules were present on the review machine. On a fresh checkout follow the dependency installation in README first. Keep gateway request logs free of OAuth callback query strings and disable HTTP debug tracing. Deploy frontend and API on the same site with HTTPS in production.
+Install [local dependencies](../../README.md#getting-started) first. Keep gateway request logs free of OAuth callback query strings and disable HTTP debug tracing. Deploy frontend and API on the same site with HTTPS in production.
 
 1. Open `http://127.0.0.1:8012/health`, then open `http://127.0.0.1:5174` in Chrome. Log into **AidFlow** with the dedicated citizen account.
 2. Open **Applications → Gmail application tracking**, read the disclosure, check the consent box and choose **Connect Gmail**. Select the dedicated Google test user and grant read access.
-3. Google redirects to FastAPI and then back to Applications. React finishes the one-time handshake under the logged-in AidFlow session. Check the mailbox address and health. A successful authorization initially shows **Awaiting first sync**. Wait for a backend-confirmed timestamp.
-4. Use the faculty walkthrough for the synthetic email, on-screen update and database checks. [Faculty review sequence](FINAL_REVIEW_DEMO.md#gmail-faculty-demonstration)
+3. Google redirects to FastAPI and then back to Applications. React finishes the one-time handshake under the logged-in AidFlow session. Check the mailbox address and health. A successful authorization initially shows **Awaiting first sync**. Select **Sync Now** and wait for a backend-confirmed timestamp.
+4. Use the faculty walkthrough for the synthetic email, on-screen update and database checks. [Faculty review sequence](../review/walkthrough.md#gmail-faculty-demonstration)
 
 ## Troubleshooting and production
 

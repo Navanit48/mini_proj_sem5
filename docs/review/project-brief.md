@@ -1,5 +1,7 @@
 # AidFlow AI — academic project brief
 
+> Historical evidence from the December review. For current scope and limitations see the [test report](../../TEST_REPORT.md).
+
 ## Problem, contribution and evidence
 
 Citizens can already visit individual government portals to check an application. Requiring the same person to transcribe each change into a second system adds work. AidFlow combines scheme discovery, preliminary document checks, application preparation and a timeline that can update from supported communications in a consenting citizen’s Gmail account. A citizen can link a reference once and close the site. The backend continues polling while it is running.
@@ -70,7 +72,7 @@ Add `/api/v1` to the listed paths except `/health`, which is at the server root.
 
 ## Source coverage and privacy
 
-The shipped catalog contains twelve schemes. Digital India Internship documents offers by email. With a linked IMEITY reference, AidFlow can surface a matching subject for review. The post-matric scholarship entry documents NSP portal/SMS communication. PMAY, PM-KISAN, PM-JAY, Sukanya Samriddhi, NFSA, MGNREGA, Stand-Up India, PM Fasal Bima, Ujjwala 2.0 and Atal Pension have no enabled department decision template. PM-JAY was the package used for the explicitly labeled sandbox demonstration. Extending automatic department coverage requires a verified origin, real communication samples, reference rules and reviewed status meanings. [Per-scheme evidence](GMAIL_TRACKING_ARCHITECTURE.md#communication-sources-in-this-checkout)
+The shipped catalog contains twelve schemes. Digital India Internship documents offers by email. With a linked IMEITY reference, AidFlow can surface a matching subject for review. The post-matric scholarship entry documents NSP portal/SMS communication. PMAY, PM-KISAN, PM-JAY, Sukanya Samriddhi, NFSA, MGNREGA, Stand-Up India, PM Fasal Bima, Ujjwala 2.0 and Atal Pension have no enabled department decision template. PM-JAY was the package used for the explicitly labeled sandbox demonstration. Extending automatic department coverage requires a verified origin, real communication samples, reference rules and reviewed status meanings. [Per-scheme evidence](../gmail/architecture.md#communication-sources-in-this-checkout)
 
 Google’s read-only permission technically covers the mailbox. AidFlow limits its queries by sender/subject or linked internship references and time. It skips attachment downloads and stores structured event evidence instead of retaining email bodies. Email-derived actions may themselves contain sensitive details. Receipts age out after 35 days on successful sync. Disconnect removes the credential and attempts Google revocation. A separate confirmed operation can erase saved Gmail tracking history. OCR text from a separately uploaded document may go to Groq when configured. This is a different data path from Gmail.
 
@@ -85,5 +87,3 @@ Google’s read-only permission technically covers the mailbox. AidFlow limits i
 | Outstanding verification | The hosted ingestion function returned duplicate for both original message IDs in a rollback-only replay. The worker’s controlled same-message rescan was queued. A newer successful host sync had not been observed at the last check. Chrome clipboard copying and an independent browser reload were unavailable in the managed session. |
 
 Benefits depend on citizens having email access, giving consent and actually receiving a supported communication. Portal-only updates, changes older than the reconciliation window and undocumented templates can leave a stale or unknown status. AidFlow cannot measure government processing percentages, determine official eligibility, authenticate an identity with UIDAI, guarantee delivery, or submit an application to a department. Only the first document page is processed in the current verification pipeline. Google testing-mode authorization can expire and public deployment requires appropriate Google review. Production-scale latency, comprehensive language coverage and accessibility outcomes have not been established.
-
-The project can be demonstrated on the existing Mac with FastAPI, React and the configured Supabase project. No local Docker, n8n or separate message queue is needed for automatic Gmail acquisition. [Setup and startup commands](GMAIL_SETUP.md) · [Faculty walkthrough](FINAL_REVIEW_DEMO.md#gmail-faculty-demonstration) · [Verification details](GMAIL_TRACKING_TEST_REPORT.md)

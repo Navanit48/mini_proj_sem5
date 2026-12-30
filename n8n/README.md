@@ -1,6 +1,6 @@
 # AidFlow n8n workflows
 
-The consent-based Gmail polling worker runs in FastAPI independently of all three optional workflows. Gmail OAuth credentials stay in the backend. See [Gmail setup](../GMAIL_SETUP.md).
+The consent-based Gmail polling worker runs in FastAPI independently of all three optional workflows. Gmail OAuth credentials stay in the backend. See [Gmail setup](../docs/gmail/setup.md).
 
 Three workflows connect AidFlow to email. FastAPI holds the data and rules; n8n only schedules, sends and listens.
 
@@ -26,7 +26,7 @@ Three workflows connect AidFlow to email. FastAPI holds the data and rules; n8n 
 5. Activate only workflow 02 for the demo. Leave its IMAP trigger disabled. For a deployment using real messages, configure a dedicated mailbox fed by an authorized, authenticated department source before enabling IMAP.
 6. Workflows 01 and 03 require SMTP credentials. Their recipient expressions use real account emails. Test on an isolated project with a controlled mail sink. Workflow 03 stores waiting executions in the persistent n8n volume.
 
-For a labeled event on a demo package, follow [the final review walkthrough](../FINAL_REVIEW_DEMO.md). Use `python review_status_event.py --n8n AF...` from the backend directory with its venv active. The active webhook accepts the inbound credential and the workflow sends the backend secret separately.
+For a labeled event on a demo package, follow [the final review walkthrough](../docs/review/walkthrough.md). Use `python review_status_event.py --n8n AF...` from the backend directory with its venv active. The active webhook accepts the inbound credential and the workflow sends the backend secret separately.
 
 ## Limits
 

@@ -1,148 +1,227 @@
-# AidFlow AI
+<a name="top"></a>
+<h1 align="center"><img src="docs/assets/aidflow.svg" width="100%" alt="AidFlow AI"></h1>
 
-AidFlow AI helps people discover Indian government welfare schemes, check their eligibility, and organize application tasks. The MVP combines a React frontend, FastAPI backend, and Supabase for authentication, PostgreSQL data, and document storage.
+<p align="center"><strong>Find a scheme. Know what to bring. Follow up with confidence.</strong></p>
+<p align="center">AidFlow helps people in India check welfare scheme requirements, prepare documents and follow an application after submitting it through the official portal.</p>
 
-For the tested college review workflow, startup commands, and synthetic fixtures, see [FINAL_REVIEW_DEMO.md](FINAL_REVIEW_DEMO.md). The [audit report](AUDIT_REPORT.md) records live results and remaining limitations.
+<p align="center">
+  <a href="https://aidflow.navanit.xyz"><strong>Live demo ↗</strong></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#getting-started">Getting started</a>
+</p>
 
-## Automatic Gmail tracking
+<p align="center">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-30314b?logo=react">
+  <img alt="FastAPI on Python 3.12" src="https://img.shields.io/badge/FastAPI-Python%203.12-30314b?logo=fastapi">
+  <img alt="Supabase PostgreSQL" src="https://img.shields.io/badge/Supabase-PostgreSQL-30314b?logo=supabase">
+  <a href="https://github.com/Navanit48/aidflow-ai/actions/workflows/ci.yml"><img alt="CI checks include pytest and Vite" src="https://img.shields.io/badge/CI-pytest%20%2B%20Vite-6356bc?logo=githubactions&amp;logoColor=white"></a>
+</p>
 
-Citizens can link an official reference once and authorize read-only Gmail access after signing in. While FastAPI runs, a background worker retrieves supported application communications and updates the existing timeline, dashboard, notifications and explicit follow-up tasks. Supported communications can reduce repeated portal visits. Official submission remains the citizen’s responsibility.
+## Product preview
 
-On December 10, 2026, a dedicated account authorized Gmail and received two synthetic updates automatically through the real Gmail API. Supabase retained both events, two processing receipts, two owner notifications and one income-certificate request due January 15, 2027. The timeline labels these events **Sandbox demonstration via Gmail**. The demo polls every 45 seconds. The default configuration disables polling and specifies a five-minute interval when enabled. Of the twelve seeded schemes, Digital India Internship has documented offer email and supports subject-only discovery for review. No production department decision template ships enabled.
+[![Dashboard with eligibility results, checklist progress and document review](docs/assets/dashboard.png)](docs/assets/dashboard.png)
 
-- [Google Cloud setup, environment and startup](GMAIL_SETUP.md)
-- [Architecture, coverage of all twelve schemes, privacy and API routes](GMAIL_TRACKING_ARCHITECTURE.md)
-- [Academic project brief](FINAL_PROJECT_BRIEF.md)
-- [Actual verification results](GMAIL_TRACKING_TEST_REPORT.md)
-- [Faculty Gmail demonstration](FINAL_REVIEW_DEMO.md#gmail-faculty-demonstration)
+| Discover schemes | Review progress |
+|:---:|:---:|
+| [![Search and filter welfare schemes](docs/assets/schemes.png)](docs/assets/schemes.png) | [![Eligibility history and remaining tasks](docs/assets/analytics.png)](docs/assets/analytics.png) |
+
+<sub>Local screenshots of the React app using synthetic account data and sample catalogue records. Select an image to enlarge it.</sub>
+
+## Why AidFlow
+
+A citizen may find a scheme on one site, read its eligibility rules on another and receive a correction request by email weeks later. A missing certificate can mean another trip to a service centre. AidFlow brings the requirements, available evidence and next action together while the citizen still has time to act.
 
 ## Features
 
-- Supabase registration, login, session persistence, logout, and protected routes.
-- User dashboard with profile completion, latest eligibility results, uploaded document count, checklist progress, and deterministic insights.
-- Scheme discovery with search, category filters, eligibility and benefit summaries, deadlines, and official links.
-- Rule-based eligibility checks with saved history and deterministic recommendations.
-- Scheme checklists with saved progress.
-- PDF/JPEG/PNG upload, document listing, and deletion through Supabase Storage.
-- Local OCR and AI Preliminary Verification with extracted fields, profile comparisons, confidence, warnings, and mismatch review.
-- Pre-filled AidFlow application packages with IDs, saved snapshots, and an in-app preparation timeline.
-- Per-scheme required documents with a gap analysis (missing, processing, needs review, expired, ready).
-- Authenticity signals: a QR code on a document is compared with its printed name and date of birth, and signed PDFs are checked for tampering. These are preliminary signals, not government verification.
-- Status tracking after submission: submitted (with acknowledgement number), under review, query raised, approved, rejected. The Gmail worker acquires supported email updates. Manual entry and configured n8n status forwarding remain available. The IMAP trigger ships disabled.
-- Eligibility rules for all 12 seeded schemes, each criterion shown with a pass or fail reason.
-- Personal analytics based on saved eligibility, document, and checklist data.
-- Deterministic assistant with scheme explanations, saved conversation history, and profile-aware answers.
+| Citizen question | What AidFlow does |
+|---|---|
+| What can I apply for? | Search government schemes by keyword and category. Compare benefits and follow official links. |
+| Why did I match? | Check a profile against stored eligibility rules. See missing criteria and personalized recommendations based on the results. |
+| Are my documents ready? | Extract text from scans and PDFs, compare fields with the profile and flag mismatches for review. |
+| What do I need to do next? | Generate a scheme checklist, track missing evidence and prepare a package with a saved profile and document snapshot. |
+| Where is my application? | Link a submission receipt, review timeline events and optionally connect Gmail with read-only consent. |
+| What changed? | Read notifications, compare eligibility checks and track outstanding checklist items in Analytics. |
+| Can I ask for help? | Ask the assistant about schemes and next steps. Rule-based responses remain available without Groq. |
+| Who can see my records? | Supabase sign-in, owner checks and role-based access separate citizen records and admin operations. |
 
-## Architecture and folder structure
+## How it works
+
+```mermaid
+flowchart LR
+    A[Register and add a profile] --> B[Find schemes and check eligibility]
+    B --> C[Review evidence and prepare a package]
+    C --> D[Submit on the official portal]
+    D --> E[Link receipt and track updates]
+```
+
+**The citizen submits the application.** An AidFlow package code identifies a saved package. Only the issuing authority can confirm submission, eligibility or approval.
+
+---
+
+## Architecture
+
+The [Railway entry point](aidflow_server.py) serves the built React app and FastAPI on one origin. The diagram describes the deployment configuration in this branch. Dashed connections are optional.
+
+```mermaid
+flowchart TB
+    subgraph Rail["Railway · one container / one Uvicorn process"]
+        UI[React + Vite build] -->|/api/v1| API[FastAPI]
+        API --> OCR[PaddleOCR subprocess]
+    end
+    subgraph SB[Supabase]
+        Auth[Auth]
+        DB[(PostgreSQL)]
+        Objects[Private Storage]
+    end
+    UI -->|Session refresh| Auth
+    API --> Auth
+    API --> DB
+    API --> Objects
+    API -.-> Groq[Groq]
+    API -.-> Mail[Gmail API]
+    Flow[n8n workflows] -.->|Webhooks| API
+    subgraph Local["Optional · local scale rehearsal"]
+        Cache[(Redis cache and limits)]
+        Queue[(Redis job queue)] --> Worker[RQ OCR worker]
+    end
+    API -.-> Cache
+    API -.-> Queue
+    Worker -.-> Objects
+    Worker -.-> DB
+```
+
+The default path runs verification in the app. Setting `OCR_QUEUE_URL` moves it to a worker. The [local operations guide](ops/README.md) covers Caddy, two API replicas, Redis and RQ. These services are independent of the single-container setup. See [runtime configuration](docs/setup.md), [Gmail architecture](docs/gmail/architecture.md) and [n8n workflows](n8n/README.md).
+
+<details>
+<summary><strong>Technology stack and project structure</strong></summary>
+
+| Layer | Tools |
+|---|---|
+| Frontend | React 19, Vite, Tailwind CSS, React Router, Axios, Framer Motion, Recharts, Lucide |
+| Backend | Python 3.12, FastAPI, Uvicorn, Pydantic |
+| Data | Supabase Auth, PostgreSQL, PostgREST, Storage |
+| AI and document processing | PaddleOCR, OpenCV, PDFium, RapidFuzz, optional Groq |
+| Security | Row-level security, OAuth 2.0, Fernet, pyHanko signature checks |
+| Testing | pytest, unittest, HTTPX, PGlite, GitHub Actions |
+| Infrastructure | Docker, Railway, optional Redis, RQ, Caddy, OpenTelemetry and n8n |
 
 ```text
-backend/
-  app/
-    routers/       FastAPI endpoints
-    schemas/       Request and response models
-    services/      Eligibility, checklist, document verification, applications, and assistant logic
-    utils/         Supabase, storage, and provider clients
-    dependencies.py Authentication and shared dependencies
-  tests/           pytest suite (in-memory fake Supabase for service tests)
-n8n/
-  workflows/       Importable n8n workflows (reminders, status ingestion, nudges)
-docs/
-  screenshots/     Review screenshots
-frontend/
-  src/
-    components/    Shared UI and feature components
-    context/       Authentication context
-    lib/           API and Supabase clients
-    pages/         Application screens
-    router/        Public and protected routes
-  public/          Static files
-supabase/
-  migrations/      SQL schema, policies, seed data, and feature changes
+frontend/src/          React pages, shared components, auth and routing
+backend/app/           FastAPI routers, schemas, services and utilities
+backend/tests/         API, rule, OCR and database regression tests
+supabase/migrations/   Ordered schema, policies and catalogue seed data
+aidflow_server.py      Same-origin API, assets and SPA routes
+Dockerfile             Railway build and startup
+ops/                   Local scaling, backup and rollout rehearsals
+n8n/workflows/         Optional workflow exports
+docs/                  Setup, Gmail, review evidence and visual assets
 ```
 
-The frontend calls FastAPI under `/api/v1`. The backend verifies Supabase Auth tokens, then uses the Supabase service client for database and Storage operations. Keep ownership filters in backend queries because that client has elevated access.
+</details>
 
-## Tech stack
+## Engineering and performance
 
-- React 19, Vite, Tailwind CSS, React Router, Axios, Framer Motion, Recharts, and Lucide.
-- Python, FastAPI, Pydantic, and the Supabase Python client.
-- Supabase Auth, PostgreSQL, Row Level Security, and Storage.
-- PaddleOCR runs locally for document text extraction. Profile comparisons and every eligibility or verification decision are deterministic rules.
-- Groq is optional. When `GROQ_API_KEY` is set, the OCR text of an uploaded document (Aadhaar numbers already masked to the last 4 digits) is sent to Groq to pull out structured fields, and Groq also drafts checklists and assistant answers. Without the key, a local regex extractor is used and nothing leaves the backend.
-- n8n (in `docker-compose.yml`) runs the reminder, status-ingestion and nudge workflows in `n8n/workflows/`. See `n8n/README.md`.
+- **Discovery** uses debounced, cancellable search and six schemes per page. Optional Redis caches common catalogue pages for 60 seconds. Admin edits invalidate the shared cache. Application lists load related records together.
+- **Delivery** uses precompressed Brotli for static JavaScript and CSS. Authenticated API data stays out of that asset cache.
+- **Reliability** combines per-identity rate limits, submission IDs for idempotent retries and a Redis circuit breaker. Structured request logs, an admin latency endpoint and optional OpenTelemetry spans support diagnosis.
+- **OCR** admits one document write at a time in the single-process setup. A busy request receives HTTP 429 with `Retry-After: 5`. The page retains the selected file for retry. One synthetic A4 scan peaked at **800.8 MiB** under a 1 GiB Docker limit. Larger or more complex files remain a risk.
 
-## Local setup
+**Local load test · 20 concurrent clients** on Apple Silicon with Caddy, two API replicas, Redis, local PostgreSQL/PostgREST and simulated Auth and Storage. The catalogue was warm. These short runs measure the local stack only.
 
-Requirements: Node.js/npm, Python 3.10+, and a Supabase project.
+| Workload | Requests | p95 | Requests/s | Errors |
+|---|---:|---:|---:|---:|
+| Catalogue | 2,000 | 45.20 ms | 460.06 | 0% |
+| Mixed reads | 500 | 86.82 ms | 332.13 | 0% |
 
-Apply the SQL files in `supabase/migrations/` in order for a fresh database. For an existing database, apply only migrations not yet run. The December review migrations restore notifications, restrict direct client writes and add transactional package and event writes.
+[Full test report](TEST_REPORT.md) · All 32 checks, account isolation, workload definitions, percentiles at 1–20 clients and remaining risks.
 
-Create `frontend/.env`:
+## Security and privacy
 
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1
-VITE_SUPABASE_URL=https://<project-ref>.supabase.co
-VITE_SUPABASE_ANON_KEY=<publishable-or-anon-key>
+Supabase manages passwords. The browser holds a JavaScript-accessible bearer session. FastAPI validates identity and scopes privileged queries to the owner because the service role bypasses RLS. Documents use private storage and signed links.
+
+Gmail access requires separate OAuth consent. Stored refresh credentials are encrypted. When enabled, Groq can receive OCR text with recognizable Aadhaar numbers masked to the last four digits. Other identifying text may remain. **Use synthetic data for demos.** Keep service credentials, OAuth secrets and encryption keys out of Vite, screenshots and Git. See [security guidance](SECURITY.md).
+
+## Getting started
+
+Use Python 3.12, Node.js 24 with npm, and an isolated Supabase project with Auth and Storage. For a fresh checkout, clone [AidFlow AI](https://github.com/Navanit48/aidflow-ai) and enter the repository root.
+
+```bash
+git clone https://github.com/Navanit48/aidflow-ai.git
+cd aidflow-ai
 ```
 
-Create `backend/.env`:
+1. Review and apply the [14 SQL migrations](supabase/migrations) in filename order to the empty test project. Check existing migration history before upgrading any populated database.
+2. Create local configuration without overwriting existing files.
 
-```env
-SUPABASE_URL=https://<project-ref>.supabase.co
-SUPABASE_ANON_KEY=<publishable-or-anon-key>
-SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-GROQ_API_KEY=<optional>
-GROQ_MODEL=llama-3.3-70b-versatile
-PADDLE_USE_GPU=false
-PADDLE_LANG=en
-MAX_UPLOAD_SIZE_MB=5
-ALLOWED_FILE_TYPES=image/jpeg,image/png,application/pdf
-N8N_WEBHOOK_SECRET=<optional-webhook-secret>
+```bash
+cp -n backend/.env.example backend/.env
+cp -n frontend/.env.example frontend/.env
 ```
 
-Groq and webhook values are optional. PaddleOCR is used for preliminary document checks and may require its system/runtime dependencies. Never expose the service-role key in frontend configuration or commit local environment files.
+3. Fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the backend and the corresponding `VITE_` values in the frontend. Set `SUPABASE_SERVICE_ROLE_KEY` **only** in the backend. Leave Gmail polling off and optional keys blank. See [setup and Docker notes](docs/setup.md) for native OCR dependencies.
 
-Run the API:
+**Terminal 1 · API**
 
 ```bash
 cd backend
-python -m venv venv
+python3.12 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+python -m pip install -r requirements.txt
+GMAIL_SYNC_ENABLED=false python -m uvicorn app.main:app --reload --no-access-log
 ```
 
-In another terminal, run the frontend:
+**Terminal 2 · Web app**
 
 ```bash
+curl -fsS http://127.0.0.1:8000/health
 cd frontend
-npm install
-npm run dev
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open `http://localhost:5173`. API documentation is at `http://127.0.0.1:8000/api/docs`. Run frontend build with `cd frontend && npm run build`; run backend tests with `cd backend && python -m pytest`. CI runs both on every push (`.github/workflows/ci.yml`).
+Open [the local dashboard](http://127.0.0.1:5173/dashboard) and sign in or register. Use the [synthetic walkthrough](docs/review/walkthrough.md) to compare matching and mismatched documents.
 
-## Screenshots
+## Testing
 
-Add review screenshots under `docs/screenshots/`:
+From the root, with the backend environment installed and isolated test settings in place, run the same checks as [CI](.github/workflows/ci.yml).
 
-- Dashboard: `docs/screenshots/dashboard.png`
-- Schemes: `docs/screenshots/schemes.png`
-- Eligibility: `docs/screenshots/eligibility.png`
-- Assistant: `docs/screenshots/assistant.png`
-- Documents and preliminary verification: `docs/screenshots/documents-verification.png`
-- Application review: `docs/screenshots/application-review.png`
-- Application tracker: `docs/screenshots/applications.png`
+```bash
+(cd backend && GMAIL_SYNC_ENABLED=false venv/bin/python -m pytest -q)
+(cd frontend && npm ci && npm run build)
+```
 
-## Known limitations and future work
+<details>
+<summary><strong>Optional native OCR and database integration tests</strong></summary>
 
-- Rules cover all 12 seeded schemes, but only on fields the profile holds. Conditions such as CGPA, citizenship or land-record details are not checked; read each scheme's eligibility summary.
-- Assistant responses are deterministic and limited to information stored in AidFlow. They are guidance, not official decisions.
-- OCR and field comparisons are preliminary checks. OCR can misread low-quality or unsupported-language documents; users must review extracted values.
-- AidFlow has no government API and never submits anything. “Ready for Government Submission” means the package is prepared for the user to submit through the official channel. Later statuses (submitted, under review, query, approved, rejected) come from supported Gmail communications, a configured webhook or a citizen’s manual report.
-- The required-document lists in `scheme_required_documents` are illustrative defaults for the five document types AidFlow can read. Confirm them against each scheme's official guidelines.
-- QR checks use OpenCV, which may miss a QR code in a blurry photo. A Secure QR's UIDAI signature is not verified (needs UIDAI's certificate), and DigiLocker / API Setu source-of-truth checks are not implemented.
-- Automated API coverage is limited, and no frontend end-to-end suite is configured.
-- Older bootstrap migrations contain overlapping idempotent table definitions. Preserve applied migration history and use the ordered SQL files for new installations.
-- Future work: expand validated scheme rules and supported document parsers, add browser-level tests, and integrate official government submission/status APIs when available.
+With the Paddle dependencies and models available, run the scanned document test. First use may download model files.
+
+```bash
+(cd backend && GMAIL_SYNC_ENABLED=false AIDFLOW_TEST_PADDLE=1 venv/bin/python -m pytest -q tests/test_scanned_ocr.py)
+```
+
+The SQL harness creates a disposable in-memory database with Auth and Storage fixtures. It checks migrations, ownership, status transactions and replay.
+
+```bash
+tools=$(mktemp -d)
+npm install --prefix "$tools" --no-save @electric-sql/pglite@0.3.15
+PGLITE_MODULE="$tools/node_modules/@electric-sql/pglite" node backend/tests/gmail_transactions.cjs
+```
+
+</details>
+
+## Limitations and roadmap
+
+- Screening and document checks are preliminary. Always confirm current requirements with the authority. Further testing should cover small print, varied scan quality and peak container memory.
+- Gmail polling defaults to off. Digital India Internship offer subjects with linked IMEITY references can surface for review. Automatic decisions require independently verified sender formats. [Coverage by scheme](docs/gmail/architecture.md) explains the gaps. The [sandbox events](docs/gmail/verification.md) used synthetic communications.
+- Pending status transitions can still require per-record writes. Cross-replica alerts, scheduled recovery of Auth and stored files, and production capacity validation remain open.
+
+## Contributors
+
+[Navanit Merla](https://github.com/Navanit48) · Pranav Singh
+
+[Contributing](CONTRIBUTING.md) · [Project brief](docs/review/project-brief.md) · [Historical verification](docs/review/verification.md)
+
+---
+
+<p align="center"><strong>AidFlow AI</strong> &nbsp; · &nbsp; <a href="#top">Back to top ↑</a></p>

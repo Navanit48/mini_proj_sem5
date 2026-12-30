@@ -31,7 +31,7 @@ const DashboardPage = () => {
       try {
         const response = await api.get('/analytics/dashboard');
         if (mounted) { setStats(response.data); setError(''); }
-      } catch (error) {
+      } catch {
         if (mounted) setError('Dashboard data could not be loaded. Please try again.');
       } finally {
         pending = false;

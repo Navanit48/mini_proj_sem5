@@ -1,4 +1,3 @@
-import io
 import sys
 import unittest
 from types import SimpleNamespace
@@ -133,7 +132,6 @@ class CoreFixesTests(unittest.IsolatedAsyncioTestCase):
 
     def test_pdf_ocr_converts_pages_to_images(self):
         """Verify that PDF pages are rendered to images and OCR is called per page (uses pypdfium2)."""
-        import io as _io
 
         class _FakeBitmap:
             def __init__(self, page_num):
