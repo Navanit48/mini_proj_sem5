@@ -16,7 +16,8 @@ const ProtectedRoute = () => {
   if (loading) return <div className="flex h-screen w-screen items-center justify-center">Loading...</div>;
   if (!user) return <Navigate to="/login" replace />;
   
-  return <Outlet />;
+  // Remount private page state when the Supabase account changes.
+  return <Outlet key={user.id} />;
 };
 
 // Auth Route Wrapper (redirects if already logged in)

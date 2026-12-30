@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.dependencies import get_current_user
+from app.runtime import enforce_limit
 from app.schemas.assistant import (
     AssistantMessageCreate, AssistantReplyResponse, ConversationCreate,
     ConversationListResponse, ConversationResponse,
@@ -44,6 +45,7 @@ async def send_message(
 ):
     if not data.content.strip():
         raise HTTPException(status_code=422, detail="Message cannot be empty")
+    enforce_limit(f"assistant:{user.id}", 30)
     response = _service().send_message(user.id, conversation_id, data.content)
     return {"conversation_id": conversation_id, **response}
 

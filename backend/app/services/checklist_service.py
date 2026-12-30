@@ -107,7 +107,7 @@ async def generate_checklist_items(scheme_data: dict) -> list[dict]:
     try:
         items = generate_checklist(name, summary)
     except Exception:
-        logger.exception("Checklist generation failed for scheme %s", name)
+        logger.warning("Checklist generation failed, using fallback")
         items = []
 
     valid_items = [

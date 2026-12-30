@@ -19,6 +19,7 @@ from app.services.document_verifier import _parse_date, verify_extracted_documen
 from app.services.groq_extractor import extract_document_fields_with_groq, regex_extract_fields
 from app.services.document_verification import DOCUMENT_TYPES, _keyword_present, check_aadhaar_category
 from app.utils.ocr_compat import save_ocr_verification
+from app.utils.image_limits import validate_raster
 from app.utils.storage import download_file
 from app.utils.supabase_client import get_supabase_client, safe_data
 
@@ -283,7 +284,7 @@ def _run_authenticity_check(
 
         authenticity = check_authenticity(file_bytes, file_type, doc_type, extracted_fields)
     except Exception as exc:
-        logger.warning("Authenticity check skipped for document_id=%s (%s)", document_id, type(exc).__name__)
+        logger.warning("Authenticity check skipped (%s)", type(exc).__name__)
         return {}
     try:
         supabase.table("ocr_results").update({"authenticity": authenticity}).eq(
@@ -291,7 +292,7 @@ def _run_authenticity_check(
         ).execute()
     except Exception as exc:
         # Column is added by the 20261129 migration; older databases keep working without it.
-        logger.warning("Could not save authenticity for document_id=%s (%s)", document_id, type(exc).__name__)
+        logger.warning("Could not save authenticity (%s)", type(exc).__name__)
     return authenticity
 
 
@@ -316,6 +317,10 @@ def process_document_ocr(
 
     try:
         file_bytes = download_file(storage_path)
+        if len(file_bytes) > get_settings().MAX_UPLOAD_SIZE_MB * 1024 * 1024:
+            raise OCRProcessingError("Stored file exceeds the upload limit")
+        if file_type in {"image/jpeg", "image/png"}:
+            validate_raster(file_bytes, file_type)
         read_document = extractor or extract_text_from_document
         ocr_text, ocr_confidence = read_document(
             file_bytes, file_type, max_pdf_pages=1
@@ -378,11 +383,10 @@ def process_document_ocr(
             try:
                 mark_matching_checklist_tasks_complete(supabase, user_id, declared_type)
             except Exception:
-                logger.error("Could not update matching checklist tasks for document_id=%s", document_id)
+                logger.error("Could not update matching checklist tasks")
     except Exception as exc:
         logger.error(
-            "Document verification failed for document_id=%s (%s)",
-            document_id,
+            "Document verification failed (%s)",
             type(exc).__name__,
         )
         try:
@@ -409,12 +413,12 @@ def process_document_ocr(
                 },
             )
         except Exception:
-            logger.error("Could not save failure state for document_id=%s", document_id)
+            logger.error("Could not save failure state")
 
     try:
         from app.services.application_service import refresh_applications_for_document
 
         refresh_applications_for_document(supabase, user_id, document_id)
     except Exception:
-        logger.error("Could not refresh application status for document_id=%s", document_id)
+        logger.error("Could not refresh application status")
 

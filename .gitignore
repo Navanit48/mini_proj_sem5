@@ -51,3 +51,10 @@ aidflow-review-demo-local/
 personal-documents/
 private-screenshots/
 uploads/
+
+# Database recovery material
+*.dump
+*.dump.age
+*.pgpass
+.pgpass
+*.agekey

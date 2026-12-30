@@ -1,21 +1,21 @@
 """AidFlow AI - User Schemas"""
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import date, datetime
 
 
 class UserRegister(BaseModel):
-    email: str
-    password: str
-    full_name: str
+    email: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=1024, repr=False)
+    full_name: str = Field(max_length=256)
 
 
 class UserLogin(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=1024, repr=False)
 
 
-class UserProfileUpdate(BaseModel):
+class UserProfileUpdate(BaseModel, extra="forbid", allow_inf_nan=False, str_max_length=256):
     full_name: Optional[str] = None
     date_of_birth: Optional[date] = None
     gender: Optional[str] = None

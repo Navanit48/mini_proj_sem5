@@ -18,12 +18,21 @@ const api = axios.create({
   },
 });
 
-// Request interceptor to attach JWT token
+let accessToken = null;
+
+export function setAccessToken(value) {
+  accessToken = value;
+}
+
+// Keep the Supabase bearer token scoped to this API client.
 api.interceptors.request.use(
   (config) => {
-    const token = window.__AIDFLOW_TOKEN__;
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    const target = new URL(api.getUri(config), window.location.origin);
+    if (target.origin !== new URL(API_BASE_URL, window.location.origin).origin) {
+      throw new Error('Unexpected API origin');
+    }
+    if (accessToken) {
+      config.headers.Authorization = `Bearer ${accessToken}`;
     }
     return config;
   },
@@ -41,7 +50,7 @@ api.interceptors.response.use(
         return [field, issue.msg].filter(Boolean).join(' — ');
       }).join(' ');
     }
-    if (error.response?.status === 401 && error.config?.headers?.Authorization && !error.config.url.startsWith('/auth/')) {
+    if (error.response?.status === 401 && accessToken && error.config?.headers?.Authorization === `Bearer ${accessToken}` && !error.config.url.startsWith('/auth/')) {
       window.dispatchEvent(new Event('aidflow:unauthorized'));
     }
     return Promise.reject(error);

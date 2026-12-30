@@ -54,7 +54,7 @@ def apply_external_status(
     422 for an unknown status and 409 when the transition is not allowed.
     """
     if new_status not in EXTERNAL_STATUSES:
-        raise HTTPException(status_code=422, detail=f"Unknown status '{new_status}'")
+        raise HTTPException(status_code=422, detail="Unknown status")
 
     query = supabase.table("applications").select(
         "id,user_id,scheme_id,status,application_code,acknowledgement_number"

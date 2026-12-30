@@ -13,7 +13,9 @@ async function run() {
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth; create schema storage; create table auth.users(id uuid primary key);
-    create function auth.uid() returns uuid language sql as 'select null::uuid';
+    create function auth.uid() returns uuid language sql as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
     create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
     create table storage.objects(id uuid,bucket_id text,name text);
     create function storage.foldername(text) returns text[] language sql as 'select string_to_array($1,chr(47))';
@@ -27,6 +29,31 @@ async function run() {
   const scheme = 'ayushman-bharat-pmjay';
   const sid = await scalar('select id from schemes where slug=$1',[scheme]);
   await query('insert into auth.users values ($1),($2)',[a,b]);
+  // Model the Storage and Auth roles supplied by Supabase, without any real accounts.
+  await db.exec(`alter table storage.objects enable row level security;
+    grant usage on schema auth, storage to authenticated;
+    grant select on storage.objects to authenticated;`);
+  assert.equal(await scalar("select public from storage.buckets where id='documents'"), false);
+  for (const owner of [a, b]) {
+    await query("insert into user_profiles(user_id) values ($1)", [owner]);
+    const object = owner + '/sample.png';
+    const doc = await scalar(`insert into documents(user_id,file_name,file_type,storage_path)
+      values ($1,'sample.png','image/png',$2) returning id`, [owner, object]);
+    await query("insert into ocr_results(document_id) values ($1)", [doc]);
+    await query("insert into storage.objects(id,bucket_id,name) values ($1,'documents',$2)", [doc, object]);
+  }
+  for (const owner of [a, b]) {
+    await query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+    await db.exec("set role authenticated");
+    assert.deepEqual(await query("select user_id from user_profiles"), [{user_id:owner}]);
+    assert.deepEqual(await query("select user_id from documents"), [{user_id:owner}]);
+    assert.deepEqual(await query("select document_id as id from ocr_results"), await query("select id from documents"));
+    assert.deepEqual(await query("select name from storage.objects"), [{name:owner + '/sample.png'}]);
+    for (const table of ['user_profiles','documents']) {
+      assert.equal(await scalar("select has_table_privilege(current_user,$1,'insert,update,delete')",[table]),false);
+    }
+    await db.exec("reset role");
+  }
   await db.exec('set role service_role');
   await query("insert into gmail_oauth_states values ($1,'state','binding','verifier','cipher',now()+interval '1 minute')",[a]);
   assert.equal(await scalar("select gmail_connect($1,'state','test@example.invalid','sealed')",[b]),false);

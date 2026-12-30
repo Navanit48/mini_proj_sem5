@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import api from '../lib/api';
+import api, { setAccessToken } from '../lib/api';
 
 const AuthContext = createContext();
 
@@ -28,12 +28,13 @@ export function AuthProvider({ children }) {
       setSession(activeSession);
       if (!activeSession) {
         setUser(null);
-        delete window.__AIDFLOW_TOKEN__;
+        setAccessToken(null);
         setLoading(false);
         return;
       }
 
-      window.__AIDFLOW_TOKEN__ = activeSession.access_token;
+      setUser(current => current?.id === activeSession.user.id ? current : null);
+      setAccessToken(activeSession.access_token);
       try {
         const { data } = await api.get('/auth/me');
         if (request !== revision) return;
@@ -85,7 +86,7 @@ export function AuthProvider({ children }) {
       refresh_token: data.refresh_token,
     });
     if (error) throw error;
-    window.__AIDFLOW_TOKEN__ = sessionData.session.access_token;
+    setAccessToken(sessionData.session.access_token);
     const { data: profileData } = await api.get('/auth/me');
     setSession(sessionData.session);
     setUser({ ...sessionData.user, profile: profileData.profile, role: profileData.role });
@@ -110,7 +111,7 @@ export function AuthProvider({ children }) {
       refresh_token: data.refresh_token,
     });
     if (error) throw error;
-    window.__AIDFLOW_TOKEN__ = sessionData.session.access_token;
+    setAccessToken(sessionData.session.access_token);
     const { data: profileData } = await api.get('/auth/me');
     setSession(sessionData.session);
     setUser({ ...sessionData.user, profile: profileData.profile, role: profileData.role });
@@ -125,6 +126,9 @@ export function AuthProvider({ children }) {
     try {
       await api.post('/auth/logout');
     } finally {
+      setAccessToken(null);
+      setSession(null);
+      setUser(null);
       await supabase.auth.signOut({ scope: 'local' });
     }
   };
@@ -132,7 +136,9 @@ export function AuthProvider({ children }) {
   const refreshProfile = async () => {
     if (DEMO_MODE) return null;
     const { data: profileData } = await api.get('/auth/me');
-    setUser((current) => (current ? { ...current, profile: profileData.profile, role: profileData.role } : current));
+    setUser(current => current && current.id === profileData.user_id
+      ? { ...current, profile: profileData.profile, role: profileData.role }
+      : current);
     return profileData.profile;
   };
 

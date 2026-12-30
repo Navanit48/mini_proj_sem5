@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 import logging
 from app.runtime import ApiTelemetry, DocumentAdmission, latency, start_tracing
 from app.dependencies import require_admin
+from app.security import HttpSecurity, origin
 
 from app.config import get_settings
 from app.routers import (
@@ -69,7 +70,7 @@ def create_app() -> FastAPI:
         # Missing fields can make the default handler echo the entire request body.
         details = [
             {key: issue[key] for key in ("loc", "msg", "type") if key in issue}
-            for issue in error.errors()
+            for issue in error.errors()[:20]
         ]
         return JSONResponse(status_code=422, content={"detail": details})
 
@@ -85,13 +86,18 @@ def create_app() -> FastAPI:
         return latency()
 
     # ─── CORS Middleware ───
-    cors_origins = [origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()]
+    cors_origins = [origin(item.strip()) for item in settings.CORS_ORIGINS.split(",") if item.strip()]
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["Retry-After", "X-Request-ID"],
+    )
+    app.add_middleware(
+        HttpSecurity, origins=cors_origins, supabase_url=settings.SUPABASE_URL,
+        upload_mb=settings.MAX_UPLOAD_SIZE_MB,
     )
 
     # ─── Register Routers ───

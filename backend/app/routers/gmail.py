@@ -14,6 +14,7 @@ from postgrest.exceptions import APIError
 
 from app.config import get_settings
 from app.dependencies import get_current_user
+from app.runtime import enforce_limit
 from app.services.gmail_client import Google, GoogleFailure, begin, configured, digest, seal, unseal
 from app.services.gmail_parser import Finding
 from app.services.gmail_sources import catalog, sources
@@ -71,7 +72,7 @@ def binding(request):
 
 def cookie(response, settings, value="", age=0):
     response.set_cookie(COOKIE, value, max_age=age, path=PATH, httponly=True,
-                        secure=settings.GOOGLE_REDIRECT_URI.startswith("https:"), samesite="lax")
+                        secure=settings.GOOGLE_REDIRECT_URI.lower().startswith("https:"), samesite="lax")
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
 
@@ -107,6 +108,7 @@ def status(user=Depends(get_current_user), db=Depends(get_supabase_client), sett
 @router.post("/authorize")
 def authorize(response: Response, user=Depends(get_current_user), db=Depends(get_supabase_client), settings=Depends(get_settings)):
     ready(settings)
+    enforce_limit(f"gmail-authorize:{user.id}", 10)
     db.table("gmail_oauth_states").delete().lt("expires_at", now().isoformat()).execute()
     state, nonce, verifier, url = begin(settings)
     db.table("gmail_oauth_states").upsert({
@@ -190,6 +192,7 @@ def manual(owner):
 @router.post("/sync", status_code=202)
 def sync(background: BackgroundTasks, user=Depends(get_current_user), db=Depends(get_supabase_client), settings=Depends(get_settings)):
     ready(settings)
+    enforce_limit(f"gmail-sync:{user.id}", 5)
     conn = connection(db, user.id, "id,health")
     if not conn or conn["health"] == "reconnect":
         raise HTTPException(409, "Connect Gmail first.")

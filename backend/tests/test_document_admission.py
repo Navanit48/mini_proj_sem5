@@ -1,10 +1,12 @@
 import asyncio
+import io
 import os
 import threading
 import unittest
 from unittest.mock import patch
 
 import httpx
+from PIL import Image
 from fastapi import BackgroundTasks, FastAPI, Request
 
 from app.runtime import DocumentAdmission
@@ -63,6 +65,9 @@ class DocumentLifecycleTests(unittest.IsolatedAsyncioTestCase):
         from app.main import create_app
         from fake_supabase import FakeQuery, FakeSupabase
 
+        image = io.BytesIO()
+        Image.new("RGB", (16, 16), "white").save(image, "PNG")
+        self.png = image.getvalue()
         original_insert = FakeQuery.insert
 
         def insert(query, payload):
@@ -95,7 +100,7 @@ class DocumentLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
     def upload(self):
         return self.client.post("documents/upload", data={"doc_type": "income_certificate"},
-                                files={"file": ("test.png", b"\x89PNG\r\n\x1a\nscan", "image/png")})
+                                files={"file": ("test.png", self.png, "image/png")})
 
     async def assert_busy(self):
         responses = await asyncio.wait_for(asyncio.gather(
@@ -131,7 +136,7 @@ class DocumentLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_download_inference_save_and_authenticity_are_exclusive(self):
         stages = []
         for target, result in [
-            ("services.ocr_service.download_file", b"scan"),
+            ("services.ocr_service.download_file", self.png),
             ("routers.documents.extract_in_worker", ("Annual Income: 120000", 0.95)),
             ("services.ocr_service.save_ocr_verification", None),
             ("services.ocr_service._run_authenticity_check", {}),
@@ -184,7 +189,7 @@ class DocumentLifecycleTests(unittest.IsolatedAsyncioTestCase):
         from subprocess import TimeoutExpired
         with patch("app.routers.documents.upload_file", side_effect=OSError):
             self.assertEqual((await self.upload()).status_code, 500)
-        with patch("app.services.ocr_service.download_file", return_value=b"scan"), \
+        with patch("app.services.ocr_service.download_file", return_value=self.png), \
                 patch("app.routers.documents.extract_in_worker", side_effect=TimeoutExpired("ocr", 150)), \
                 patch("app.services.ocr_service.save_ocr_verification") as save:
             self.assertEqual((await self.client.post("documents/a/verify")).status_code, 202)

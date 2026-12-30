@@ -31,10 +31,17 @@ def configured(settings):
     except (ValueError, TypeError):
         return False
     for url in (settings.GOOGLE_REDIRECT_URI, settings.GMAIL_FRONTEND_ORIGIN):
-        parts = urlsplit(url)
-        if not parts.hostname or parts.query or parts.fragment or parts.username:
+        try:
+            parts = urlsplit(url)
+            if parts.port == 0 or any(c.isspace() or c == "\\" for c in url):
+                return False
+        except ValueError:
+            return False
+        if not parts.hostname or parts.query or parts.fragment or parts.username is not None:
             return False
         if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in {"localhost", "127.0.0.1"}):
+            return False
+        if url == settings.GMAIL_FRONTEND_ORIGIN and parts.path not in {"", "/"}:
             return False
     return bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
 

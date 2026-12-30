@@ -43,7 +43,9 @@ def _image_from_bytes(file_bytes: bytes, file_type: str) -> np.ndarray | None:
             pdf = pdfium.PdfDocument(file_bytes)
             if len(pdf) == 0:
                 return None
-            pil_image = pdf[0].render(scale=3).to_pil().convert("RGB")
+            page = pdf[0]
+            scale = min(3, 2560 / max(page.get_size()))
+            pil_image = page.render(scale=scale).to_pil().convert("RGB")
             return cv2.cvtColor(np.array(pil_image), cv2.COLOR_RGB2BGR)
         return cv2.imdecode(np.frombuffer(file_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
     except Exception as exc:
@@ -55,6 +57,10 @@ def decode_qr_payloads(image: np.ndarray | None) -> list[str]:
     """Decode every QR code found in the image, trying a few simple preprocessing passes."""
     if image is None:
         return []
+    if max(image.shape[:2]) > 2560:
+        scale = 2560 / max(image.shape[:2])
+        image = cv2.resize(image, (max(1, round(image.shape[1] * scale)),
+                                   max(1, round(image.shape[0] * scale))), interpolation=cv2.INTER_AREA)
     detector = cv2.QRCodeDetector()
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     attempts = [image, gray, cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)]
@@ -75,6 +81,8 @@ def decode_qr_payloads(image: np.ndarray | None) -> list[str]:
 def parse_aadhaar_qr(payload: str) -> dict[str, str] | None:
     """Parse an Aadhaar QR payload into name/dob/gender, or None when it is not Aadhaar."""
     text = (payload or "").strip()
+    if len(text) > 8192 or "<!DOCTYPE" in text:
+        return None
     if text.startswith("<") and "PrintLetterBarcodeData" in text:
         try:
             attrs = ET.fromstring(text).attrib
@@ -89,7 +97,10 @@ def parse_aadhaar_qr(payload: str) -> dict[str, str] | None:
     if text.isdigit() and len(text) > 100:
         try:
             raw = int(text).to_bytes((int(text).bit_length() + 7) // 8, "big")
-            data = zlib.decompress(raw, 16 + zlib.MAX_WBITS)
+            stream = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            data = stream.decompress(raw, 65536)
+            if not stream.eof:
+                return None
         except (ValueError, zlib.error, OverflowError):
             return None
         parts = data.split(b"\xff")

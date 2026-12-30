@@ -4,7 +4,7 @@ from typing import Optional, List, Dict, Any
 from datetime import datetime
 
 
-class EligibilityCheckRequest(BaseModel):
+class EligibilityCheckRequest(BaseModel, allow_inf_nan=False):
     """User profile data submitted for eligibility checking."""
     full_name: Optional[str] = None
     date_of_birth: Optional[str] = None

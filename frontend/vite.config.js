@@ -7,6 +7,25 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
 
+  // Vite substitutes public values at build time. Never echo a rejected value.
+  for (const [key, value] of Object.entries(env)) {
+    if (!value) continue;
+    if (/SERVICE_ROLE|SECRET|PASSWORD|PRIVATE_KEY|GROQ_API_KEY|ENCRYPTION_KEY/.test(key)
+        || /^(sb_secret_|gsk_)/.test(value.trim())) {
+      throw new Error('Server credentials cannot be used in VITE_ settings');
+    }
+  }
+  const anon = env.VITE_SUPABASE_ANON_KEY || '';
+  if (anon.split('.').length === 3) {
+    let role;
+    try {
+      role = JSON.parse(Buffer.from(anon.split('.')[1], 'base64url').toString()).role;
+    } catch {
+      throw new Error('Malformed Supabase public key');
+    }
+    if (role !== 'anon') throw new Error('Only a public Supabase anon key is allowed');
+  }
+
   return {
     plugins: [
       react(),

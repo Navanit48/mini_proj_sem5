@@ -109,8 +109,9 @@ def logout(
 
 
 @router.post("/refresh", response_model=AuthResponse)
-def refresh_token(refresh_token: str = Body(embed=True)):
+def refresh_token(refresh_token: str = Body(embed=True, min_length=1, max_length=8192)):
     """Refresh access token."""
+    enforce_limit("refresh:" + refresh_token, 12)
     try:
         supabase = get_supabase_anon_client()
         response = supabase.auth.refresh_session(refresh_token)
@@ -174,5 +175,5 @@ def update_profile(data: UserProfileUpdate, user=Depends(get_current_user)):
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("Profile update failed for user %s", user.id)
+        logger.warning("Profile update failed (%s)", type(e).__name__)
         raise HTTPException(status_code=400, detail="Could not update user profile") from e

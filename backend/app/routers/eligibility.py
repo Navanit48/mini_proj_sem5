@@ -29,7 +29,7 @@ def _load_recommendation_context(supabase, user_id: str):
         ).eq("user_id", user_id).execute()
         checklist_data = checklists.data or []
     except Exception:
-        logger.exception("Could not load checklist context for recommendations")
+        logger.warning("Could not load checklist context for recommendations")
         checklist_data = []
     try:
         documents = supabase.table("documents").select(
@@ -37,7 +37,7 @@ def _load_recommendation_context(supabase, user_id: str):
         ).eq("user_id", user_id).execute()
         document_data = documents.data or []
     except Exception:
-        logger.exception("Could not load document context for recommendations")
+        logger.warning("Could not load document context for recommendations")
         document_data = []
     return checklist_data, document_data
 
@@ -48,7 +48,7 @@ def _build_ai_result(profile, results, schemes, checklists, documents):
             profile, results, schemes, checklists, documents
         )
     except Exception:
-        logger.exception("Deterministic eligibility recommendations failed")
+        logger.warning("Deterministic eligibility recommendations failed")
         return {
             "profile_strength": 0,
             "eligible_schemes": [],

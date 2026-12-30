@@ -10,6 +10,7 @@ from app.schemas.checklist import (
 )
 from app.utils.supabase_client import get_supabase_client, safe_data
 from app.dependencies import get_current_user
+from app.runtime import enforce_limit
 from app.services.checklist_service import generate_checklist_items
 from datetime import date, datetime, timedelta, timezone
 
@@ -36,6 +37,7 @@ async def generate_checklist(data: ChecklistGenerateRequest, user=Depends(get_cu
         raise HTTPException(status_code=409, detail="Checklist already exists for this scheme")
 
     # Generate checklist items using AI
+    enforce_limit(f"checklist:{user.id}", 15)
     items = await generate_checklist_items(scheme_data)
 
     # Create checklist

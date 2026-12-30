@@ -1,6 +1,9 @@
 """Pytest coverage for Groq extractor, RapidFuzz verifier, upload validation, and pipeline."""
 
 from datetime import date
+from io import BytesIO
+
+from PIL import Image
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
@@ -288,9 +291,11 @@ def test_aadhaar_category_controls_checklist_completion(heading, accepted):
         "application_documents": [],
     })
 
+    image = BytesIO()
+    Image.new("RGB", (16, 16), "white").save(image, "JPEG")
     with (
         patch("app.services.ocr_service.get_supabase_client", return_value=db),
-        patch("app.services.ocr_service.download_file", return_value=b"\xff\xd8\xff\xe0dummy"),
+        patch("app.services.ocr_service.download_file", return_value=image.getvalue()),
         patch(
             "app.services.ocr_service.extract_text_from_document",
             return_value=(f"{heading}\nName: Asha Rao\nDOB: 01/05/1995\n1234 5678 9012", 0.93),

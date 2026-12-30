@@ -9,4 +9,5 @@ tmp=$(mktemp "$BACKUP_DIR/.pending.XXXXXXXX")
 trap 'rm -f "$tmp"' EXIT
 pg_dump --no-password --format=custom --schema=public --no-owner | age -r "$AGE_RECIPIENT" > "$tmp"
 test -s "$tmp"
-mv "$tmp" "$BACKUP_DIR/aidflow-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+# Publish only complete ciphertext. Never replace an existing recovery point.
+ln "$tmp" "$BACKUP_DIR/aidflow-$(date -u +%Y%m%dT%H%M%SZ).dump.age"

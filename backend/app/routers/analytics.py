@@ -114,13 +114,13 @@ async def get_dashboard_stats(user=Depends(get_current_user)):
             document_rows,
         )
     except Exception:
-        logger.exception("Could not build dashboard AI insights")
+        logger.warning("Could not build dashboard AI insights")
         ai_insights = []
 
     try:
         recent_applications = list_applications(supabase, user.id, limit=3, recent_activity=True)
     except Exception:
-        logger.exception("Could not load application data for dashboard")
+        logger.warning("Could not load application data for dashboard")
         recent_applications = []
 
     return {

@@ -27,6 +27,7 @@ from app.utils.ocr_compat import (
     is_missing_column_error,
     normalize_document_row,
 )
+from app.utils.image_limits import validate_raster
 from app.utils.storage import delete_file, get_signed_url, upload_file
 from app.utils.supabase_client import get_supabase_client, safe_data
 
@@ -41,6 +42,8 @@ def _owned_path(doc, user_id):
     path = str(doc.get("storage_path") or "")
     parts = path.split("/")
     if len(parts) < 2 or parts[0] != str(user_id) or any(p in {"", ".", ".."} for p in parts):
+        return None
+    if any(c in path for c in ("%", "?", "#", "\\")):
         return None
     return path
 
@@ -68,7 +71,7 @@ def _resolve_doc_type(doc_type: str | None, document_category: str | None) -> st
         allowed = ", ".join(ALLOWED_DOC_TYPES)
         raise HTTPException(
             status_code=422,
-            detail=f"Invalid doc_type '{raw_value}'. Allowed types: {allowed}",
+            detail=f"Invalid doc_type. Allowed types: {allowed}",
         )
     return resolved
 
@@ -81,7 +84,7 @@ def _validate_upload_file(file: UploadFile, file_bytes: bytes) -> str:
 
     allowed_types = {t.strip().lower() for t in settings.ALLOWED_FILE_TYPES.split(",") if t.strip()}
     if content_type not in allowed_types:
-        raise HTTPException(status_code=400, detail=f"File type {file.content_type} not allowed. Use JPG, PNG, or PDF.")
+        raise HTTPException(status_code=400, detail="File type not allowed. Use JPG, PNG, or PDF.")
 
     max_size = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     if not file_bytes:
@@ -97,6 +100,11 @@ def _validate_upload_file(file: UploadFile, file_bytes: bytes) -> str:
     if not valid_signature:
         raise HTTPException(status_code=400, detail="File contents do not match the declared type")
 
+    if content_type in {"image/png", "image/jpeg"}:
+        try:
+            validate_raster(file_bytes, content_type)
+        except ValueError:
+            raise HTTPException(400, "Use a valid still image up to 20 MP and 10000 pixels per side.") from None
     return content_type
 
 
@@ -109,6 +117,10 @@ def upload_document(
     user=Depends(get_current_user),
 ):
     """Upload a JPG, PNG, or PDF document (max 5 MB) with status pending."""
+    enforce_limit(f"upload:{user.id}", 20)
+    name = file.filename or "document"
+    if len(name) > 255 or not name.isprintable() or "/" in name or "\\" in name:
+        raise HTTPException(400, "Invalid file name")
     resolved_doc_type = _resolve_doc_type(doc_type, document_category)
     file_bytes = file.file.read(get_settings().MAX_UPLOAD_SIZE_MB * 1024 * 1024 + 1)
     content_type = _validate_upload_file(file, file_bytes)
@@ -117,7 +129,7 @@ def upload_document(
     supabase = get_supabase_client()
     doc_data = {
         "user_id": user.id,
-        "file_name": file.filename or "document",
+        "file_name": name,
         "file_type": content_type,
         "storage_path": storage_path,
         "doc_type": resolved_doc_type,
@@ -135,7 +147,7 @@ def upload_document(
                 raise
             legacy_doc_data = {
                 "user_id": user.id,
-                "file_name": file.filename or "document",
+                "file_name": name,
                 "file_type": content_type,
                 "storage_path": storage_path,
                 "document_category": resolved_doc_type,
